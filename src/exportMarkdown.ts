@@ -1,5 +1,5 @@
 import { buildProgressSeries } from "./progress";
-import { PLAN_FENCE, PLAN_VERSION } from "./plan";
+import { PLAN_FENCE, PLAN_VERSION, type Plan } from "./plan";
 import { exerciseVariables, formatVariableValues } from "./variables";
 import { formatElapsedTime } from "./timer";
 import type { Exercise, HistoryEntry } from "./types";
@@ -88,6 +88,7 @@ export function buildRoutineMarkdown(
   catalog: Exercise[],
   history: HistoryEntry[],
   now = new Date(),
+  plan: Plan | null = null,
 ): string {
   const lines: string[] = [
     "# Mis rutinas de gimnasio (Gymmy)",
@@ -107,6 +108,7 @@ export function buildRoutineMarkdown(
     "",
     "Ante la duda, elige la opción más conservadora y no me hagas entrenar con dolor.",
     "",
+    ...currentRoutinesSection(plan, catalog),
     "## Disponibilidad",
     "",
     "- Voy al gimnasio **3 días por semana**. Reparte las rutinas en 3 días (con descanso entre ellos).",
@@ -174,6 +176,27 @@ export const INJURIES = [
   "Codo derecho: epicondilitis; ahora sin molestias (no lo limites salvo riesgo claro).",
 ];
 
+function currentRoutinesSection(
+  plan: Plan | null,
+  catalog: Exercise[],
+): string[] {
+  if (!plan?.routines.length) return [];
+  const names = new Map(
+    catalog.map((exercise) => [exercise.id, exercise.name]),
+  );
+  return [
+    "## Mis rutinas actuales",
+    "",
+    "**Mantén estas rutinas tal como están**: conserva su `id` y su `name` exactos y sus días. Cámbialos solo si es imprescindible y dímelo en una línea. Lo normal es ajustar ejercicios y objetivos dentro de cada rutina, sin renombrarla.",
+    "",
+    ...plan.routines.map(
+      (routine) =>
+        `- \`${routine.id}\` · ${routine.name} · días: ${routine.days.join(", ") || "sin días"} · ejercicios: ${routine.exercises.map((id) => names.get(id) ?? id).join(", ") || "ninguno"}`,
+    ),
+    "",
+  ];
+}
+
 export const EXPORT_FILE_NAME = "gymmy-rutinas.md";
 
 function protocolSection(catalog: Exercise[]): string[] {
@@ -233,6 +256,7 @@ function protocolSection(catalog: Exercise[]): string[] {
         ]
       : []),
     "- `avoid`: ejercicios de la lista que debo evitar por mis lesiones (id → motivo breve). Gymmy los marcará en rojo y los quitará de rutinas y objetivos.",
+    "- Si ya tengo rutinas (sección «Mis rutinas actuales»), reutiliza sus `id` y `name` sin cambiarlos.",
     "- `notes` es opcional.",
     "",
     "Ejemplo del formato:",

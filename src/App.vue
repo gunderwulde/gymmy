@@ -56,7 +56,12 @@ async function installApp() {
 }
 
 async function exportRoutines() {
-  const markdown = buildRoutineMarkdown(store.catalog, store.history);
+  const markdown = buildRoutineMarkdown(
+    store.catalog,
+    store.history,
+    new Date(),
+    store.planRecord?.plan ?? null,
+  );
   try {
     const result = await shareMarkdown(
       EXPORT_FILE_NAME,

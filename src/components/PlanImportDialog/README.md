@@ -50,6 +50,7 @@ La respuesta de la IA debe terminar con **un bloque** ` ```gymmy-plan ` con JSON
 - `targets[id].values` usa las claves de las variables del ejercicio; `minutes` solo en actividades temporizadas.
 - `avoid`: ejercicios a evitar por las lesiones (id → motivo). Se quitan de rutinas y objetivos y la tarjeta muestra «Evitar: motivo» en rojo.
 - Ids o valores desconocidos o inválidos se descartan con un aviso.
+- Si ya hay rutinas, la IA debe reutilizar sus `id` y `name` sin cambiarlos (el `.md` exportado las lista en «Mis rutinas actuales»).
 - Calentamiento: cada rutina empieza con uno elegido por la IA entre las actividades temporizadas (`cinta-correr`, `bicicleta-estatica`, `andar-calle`), primero en `exercises` y con `minutes` (10-20) en `targets`. Gymmy no añade ninguno por su cuenta.
 - El `.md` exportado incluye estas reglas, los ids y las claves de cada ejercicio.
 
