@@ -28,7 +28,6 @@ describe("lesiones y ejercicios a evitar", () => {
         },
         avoid: {
           "curl-biceps": "epicondilitis",
-          "cinta-correr": "no se puede",
           "no-existe": "x",
         },
       }),
@@ -38,6 +37,6 @@ describe("lesiones y ejercicios a evitar", () => {
     expect(result.plan.avoid).toEqual({ "curl-biceps": "epicondilitis" });
     expect(result.plan.routines[0].exercises).toEqual(["pec-deck"]);
     expect(result.plan.targets["curl-biceps"]).toBeUndefined();
-    expect(result.warnings.length).toBeGreaterThanOrEqual(2);
+    expect(result.warnings.length).toBeGreaterThanOrEqual(1);
   });
 });

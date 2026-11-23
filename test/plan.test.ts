@@ -56,13 +56,13 @@ describe("plan de la IA", () => {
     expect(plan.notes).toBe("Sube 2,5 kg");
   });
 
-  it("fuerza el calentamiento diario de 20 minutos en la cinta", () => {
+  it("no impone calentamiento: respeta el que elige la IA", () => {
     const result = parsePlan(answer, catalog);
     if (!result.ok) throw new Error(result.error);
-    expect(result.plan.daily).toEqual(["cinta-correr"]);
+    expect(result.plan.daily).toEqual([]);
     expect(result.plan.targets["cinta-correr"]).toEqual({
       values: { inclinacion: 2 },
-      minutes: 20,
+      minutes: 30,
     });
   });
 
@@ -100,11 +100,7 @@ describe("plan de la IA", () => {
     expect(activeRoutineId(record, monday)).toBe("tiron");
     expect(activeRoutineId(record, wednesday)).toBeNull();
     const ids = todayExerciseIds(result.plan, "empuje");
-    expect([...ids].sort()).toEqual([
-      "cinta-correr",
-      "pec-deck",
-      "press-hombros",
-    ]);
+    expect([...ids].sort()).toEqual(["pec-deck", "press-hombros"]);
   });
 
   it("describe objetivos y cambios", () => {
@@ -116,7 +112,7 @@ describe("plan de la IA", () => {
       "42,5 kg × 10",
     );
     expect(targetText(treadmill, result.plan.targets["cinta-correr"])).toBe(
-      "20 min · Inclinación (%): 2",
+      "30 min · Inclinación (%): 2",
     );
     const changes = planChanges(result.plan, catalog, {
       "pec-deck": { peso: "40", repeticiones: "10" },

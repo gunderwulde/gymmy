@@ -199,8 +199,6 @@ function parseAvoid(
   for (const [id, reason] of Object.entries(isRecord(raw) ? raw : {})) {
     if (!known.has(id)) {
       warnings.push(`Ejercicio a evitar desconocido: ${id}.`);
-    } else if (id === WARMUP_ID) {
-      warnings.push("El calentamiento diario no se puede evitar.");
     } else {
       avoid[id] = typeof reason === "string" ? reason.trim() : "";
     }
@@ -250,13 +248,9 @@ export function parsePlan(text: string, catalog: Exercise[]): ParsedPlan {
   }
   for (const id of Object.keys(avoid)) delete targets[id];
 
-  const daily = known.has(WARMUP_ID) ? [WARMUP_ID] : [];
-  if (daily.length) {
-    targets[WARMUP_ID] = {
-      values: targets[WARMUP_ID]?.values ?? {},
-      minutes: WARMUP_MINUTES,
-    };
-  }
+  // El calentamiento ya no es fijo: la IA lo elige por rutina entre las
+  // actividades temporizadas. `daily` se conserva vacío por compatibilidad.
+  const daily: string[] = [];
 
   return {
     ok: true,

@@ -1,5 +1,5 @@
 import { buildProgressSeries } from "./progress";
-import { PLAN_FENCE, PLAN_VERSION, WARMUP_ID, WARMUP_MINUTES } from "./plan";
+import { PLAN_FENCE, PLAN_VERSION } from "./plan";
 import { exerciseVariables, formatVariableValues } from "./variables";
 import { formatElapsedTime } from "./timer";
 import type { Exercise, HistoryEntry } from "./types";
@@ -94,15 +94,26 @@ export function buildRoutineMarkdown(
     "",
     `Exportado el ${localDay(now)}.`,
     "",
+    "## Cómo debes trabajar (importante)",
+    "",
+    "- Antes de darme el plan, hazme las preguntas que necesites para ajustarlo (objetivo, tiempo por sesión, molestias recientes, material, etc.).",
+    "- Hazme **una sola pregunta cada vez** y espera mi respuesta antes de la siguiente. Máximo 6 preguntas, cortas.",
+    "- Respuestas breves: sin introducciones ni explicaciones largas. No me expliques lo que no te pido.",
+    `- Cuando tengas lo necesario, responde con un resumen de **5 líneas como máximo** y el bloque \`${PLAN_FENCE}\` del final. Nada más.`,
+    "",
     "## Mis lesiones (condicionan todo el plan)",
     "",
     ...INJURIES.map((injury) => `- ${injury}`),
     "",
-    "Si necesitas más datos sobre alguna lesión (qué movimientos duelen, restricciones médicas, desde cuándo), pregúntamelos antes de cerrar el plan. Ante la duda, elige la opción más conservadora y no me hagas entrenar con dolor.",
+    "Ante la duda, elige la opción más conservadora y no me hagas entrenar con dolor.",
+    "",
+    "## Disponibilidad",
+    "",
+    "- Voy al gimnasio **3 días por semana**. Reparte las rutinas en 3 días (con descanso entre ellos).",
     "",
     "## Petición",
     "",
-    "Actúa como entrenador personal. Analiza mis ejercicios y su evolución y dime:",
+    "Actúa como entrenador personal. Analiza mis ejercicios y su evolución y dime (muy breve):",
     "",
     "1. Qué grupos musculares tengo descuidados o desequilibrados.",
     "2. Qué ejercicios están estancados y cómo progresar (carga, repeticiones, frecuencia).",
@@ -110,6 +121,7 @@ export function buildRoutineMarkdown(
     "4. Señales de sobreentrenamiento o riesgos que veas.",
     "5. Qué ejercicios de la lista debo **evitar** o modificar por mis lesiones, con el motivo. No los incluyas en ninguna rutina.",
     "6. Alternativas más seguras (aunque no estén en la lista) para que yo decida si las añado.",
+    "7. Un calentamiento para cada rutina (ver reglas del protocolo).",
     "",
     "Notas sobre los datos: los pesos están en kg; el «1RM estimado» es la media de las fórmulas de Epley y Brzycki (con un máximo de 12 repeticiones); si hay varios registros el mismo día se toma el mejor.",
     "",
@@ -157,15 +169,16 @@ export function buildRoutineMarkdown(
 
 /** Lesiones del usuario, incluidas en el prompt para que la IA las respete. */
 export const INJURIES = [
-  "Cadera derecha: rotura del labrum (zona de las 12 a las 15 h).",
-  "Hombro izquierdo: luxación.",
-  "Codo derecho: epicondilitis.",
+  "Cadera derecha: rotura del labrum (zona de las 12 a las 15 h). Lo que más me molesta es la carga sobre el trocánter (lateral de la cadera): evita lo que lo cargue o comprima.",
+  "Hombro izquierdo: luxación antigua; ahora sin molestias (no lo limites salvo riesgo claro).",
+  "Codo derecho: epicondilitis; ahora sin molestias (no lo limites salvo riesgo claro).",
 ];
 
 export const EXPORT_FILE_NAME = "gymmy-rutinas.md";
 
 function protocolSection(catalog: Exercise[]): string[] {
-  const hasWarmup = catalog.some((exercise) => exercise.id === WARMUP_ID);
+  const warmups = catalog.filter((exercise) => exercise.tracking === "time");
+  const warmup = warmups[0];
   const sample = catalog.find(
     (exercise) => exercise.tracking !== "time" && exercise.v1?.var === "peso",
   );
@@ -180,14 +193,17 @@ function protocolSection(catalog: Exercise[]): string[] {
           id: "empuje",
           name: "Empuje",
           days: ["lun", "jue"],
-          exercises: sample ? [sample.id] : [],
+          exercises: [
+            ...(warmup ? [warmup.id] : []),
+            ...(sample ? [sample.id] : []),
+          ],
         },
       ],
       targets: {
         ...(sample
           ? { [sample.id]: { values: { peso: 42.5, repeticiones: 10 } } }
           : {}),
-        ...(hasWarmup ? { [WARMUP_ID]: { minutes: WARMUP_MINUTES } } : {}),
+        ...(warmup ? { [warmup.id]: { minutes: 10 } } : {}),
       },
       avoid: avoidSample
         ? { [avoidSample.id]: "motivo breve (lesión afectada)" }
@@ -204,12 +220,16 @@ function protocolSection(catalog: Exercise[]): string[] {
     `Responde con tus comentarios y, al final, **un único bloque de código** con la etiqueta \`${PLAN_FENCE}\` que contenga JSON válido. Gymmy lo leerá automáticamente. Reglas:`,
     "",
     `- \`"gymmy": ${PLAN_VERSION}\` es obligatorio.`,
-    "- `routines`: lista de rutinas con `id`, `name`, `days` (`lun`, `mar`, `mie`, `jue`, `vie`, `sab`, `dom`) y `exercises` (ids de arriba). Cada día de la semana en como mucho una rutina.",
+    "- `routines`: lista de rutinas con `id`, `name`, `days` (`lun`, `mar`, `mie`, `jue`, `vie`, `sab`, `dom`) y `exercises` (ids de arriba). Cada día de la semana en como mucho una rutina. Uso 3 días por semana.",
     "- `targets`: objetivo del **próximo entrenamiento** por id de ejercicio. `values` usa las claves de cada ejercicio (números; `repeticiones` entero ≥ 1; pesos en kg). En actividades temporizadas usa `minutes`.",
     "- Usa solo ids y claves que aparezcan en este documento. No añadas ejercicios nuevos.",
-    ...(hasWarmup
+    ...(warmups.length
       ? [
-          `- Regla fija: el calentamiento en la cinta de correr (\`${WARMUP_ID}\`) de ${WARMUP_MINUTES} minutos se hace **todos los días**. Gymmy lo añade siempre; no lo incluyas en las rutinas.`,
+          `- Calentamiento: cada rutina empieza con **un** calentamiento a tu elección entre: ${warmups
+            .map((exercise) => `\`${exercise.id}\` (${exercise.name})`)
+            .join(
+              ", ",
+            )}. No tiene por qué ser siempre el mismo ni la cinta. Inclúyelo como **primer** elemento de \`exercises\` y pon su duración en \`targets\` con \`minutes\` (10-20).`,
         ]
       : []),
     "- `avoid`: ejercicios de la lista que debo evitar por mis lesiones (id → motivo breve). Gymmy los marcará en rojo y los quitará de rutinas y objetivos.",
