@@ -41,12 +41,14 @@ La respuesta de la IA debe terminar con **un bloque** ` ```gymmy-plan ` con JSON
     "pec-deck": { "values": { "peso": 42.5, "repeticiones": 10 } },
     "cinta-correr": { "minutes": 20 }
   },
+  "avoid": { "curl-biceps": "epicondilitis" },
   "notes": "Texto opcional"
 }
 ```
 
 - `days`: `lun mar mie jue vie sab dom` (se aceptan nombres completos y con tildes).
 - `targets[id].values` usa las claves de las variables del ejercicio; `minutes` solo en actividades temporizadas.
+- `avoid`: ejercicios a evitar por las lesiones (id → motivo). Se quitan de rutinas y objetivos y la tarjeta muestra «Evitar: motivo» en rojo. El calentamiento no se puede evitar.
 - Ids o valores desconocidos o inválidos se descartan con un aviso.
 - Regla fija: `cinta-correr` es el calentamiento diario de 20 minutos; Gymmy lo añade siempre.
 - El `.md` exportado incluye estas reglas, los ids y las claves de cada ejercicio.

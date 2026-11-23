@@ -9,6 +9,7 @@ const props = defineProps<{
   history: HistoryEntry[];
   values: Record<string, string>;
   target?: string;
+  warn?: boolean;
 }>();
 
 const dialog = ref<HTMLDialogElement | null>(null);
@@ -152,7 +153,9 @@ function usePlaceholder(event: Event) {
         <strong class="variable-value">{{ item.value }}</strong>
       </span>
     </p>
-    <p v-if="target" class="target-line">Objetivo: {{ target }}</p>
+    <p v-if="target" class="target-line" :class="{ 'is-warning': warn }">
+      {{ target }}
+    </p>
   </div>
 
   <Teleport to="body">
@@ -308,6 +311,10 @@ function usePlaceholder(event: Event) {
   font-size: 20px;
   font-weight: 800;
   line-height: 1.1;
+}
+
+.target-line.is-warning {
+  color: #ffb4a8;
 }
 
 .target-line {

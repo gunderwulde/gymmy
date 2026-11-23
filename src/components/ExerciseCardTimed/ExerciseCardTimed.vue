@@ -13,6 +13,7 @@ const props = defineProps<{
   blocked: boolean;
   values: Record<string, string>;
   target?: string;
+  warn?: boolean;
 }>();
 
 const dialog = ref<HTMLDialogElement | null>(null);
@@ -138,7 +139,9 @@ function usePlaceholder(event: Event) {
     <p v-if="variable" class="variable-summary">
       {{ variableSummary }}
     </p>
-    <p v-if="target" class="target-line">Objetivo: {{ target }}</p>
+    <p v-if="target" class="target-line" :class="{ 'is-warning': warn }">
+      {{ target }}
+    </p>
     <div class="entry-controls timer-controls">
       <output
         class="timer-display"
@@ -309,6 +312,10 @@ function usePlaceholder(event: Event) {
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.target-line.is-warning {
+  color: #ffb4a8;
 }
 
 .target-line {

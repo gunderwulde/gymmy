@@ -34,6 +34,8 @@ export interface Plan {
   targets: Record<string, PlanTarget>;
   /** Ejercicios que se hacen todos los días (calentamiento). */
   daily: string[];
+  /** Ejercicios a evitar por las lesiones, con el motivo. */
+  avoid?: Record<string, string>;
   notes: string;
 }
 
@@ -188,6 +190,24 @@ function parseTargets(
   return targets;
 }
 
+function parseAvoid(
+  raw: unknown,
+  known: Map<string, Exercise>,
+  warnings: string[],
+): Record<string, string> {
+  const avoid: Record<string, string> = {};
+  for (const [id, reason] of Object.entries(isRecord(raw) ? raw : {})) {
+    if (!known.has(id)) {
+      warnings.push(`Ejercicio a evitar desconocido: ${id}.`);
+    } else if (id === WARMUP_ID) {
+      warnings.push("El calentamiento diario no se puede evitar.");
+    } else {
+      avoid[id] = typeof reason === "string" ? reason.trim() : "";
+    }
+  }
+  return avoid;
+}
+
 /**
  * Interpreta la respuesta de la IA: busca el bloque ```gymmy-plan (o cualquier
  * JSON con `"gymmy": 1`), lo valida contra el catálogo y devuelve el plan
@@ -224,6 +244,12 @@ export function parsePlan(text: string, catalog: Exercise[]): ParsedPlan {
       error: "El plan no contiene rutinas ni objetivos válidos.",
     };
   }
+  const avoid = parseAvoid(raw.avoid, known, warnings);
+  for (const routine of routines) {
+    routine.exercises = routine.exercises.filter((id) => !(id in avoid));
+  }
+  for (const id of Object.keys(avoid)) delete targets[id];
+
   const daily = known.has(WARMUP_ID) ? [WARMUP_ID] : [];
   if (daily.length) {
     targets[WARMUP_ID] = {
@@ -238,6 +264,7 @@ export function parsePlan(text: string, catalog: Exercise[]): ParsedPlan {
       routines,
       targets,
       daily,
+      avoid,
       notes: typeof raw.notes === "string" ? raw.notes.trim() : "",
     },
     warnings,

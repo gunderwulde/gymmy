@@ -94,6 +94,12 @@ export function buildRoutineMarkdown(
     "",
     `Exportado el ${localDay(now)}.`,
     "",
+    "## Mis lesiones (condicionan todo el plan)",
+    "",
+    ...INJURIES.map((injury) => `- ${injury}`),
+    "",
+    "Si necesitas más datos sobre alguna lesión (qué movimientos duelen, restricciones médicas, desde cuándo), pregúntamelos antes de cerrar el plan. Ante la duda, elige la opción más conservadora y no me hagas entrenar con dolor.",
+    "",
     "## Petición",
     "",
     "Actúa como entrenador personal. Analiza mis ejercicios y su evolución y dime:",
@@ -102,6 +108,8 @@ export function buildRoutineMarkdown(
     "2. Qué ejercicios están estancados y cómo progresar (carga, repeticiones, frecuencia).",
     "3. Qué ejercicios añadirías o cambiarías, y cómo organizar una semana tipo.",
     "4. Señales de sobreentrenamiento o riesgos que veas.",
+    "5. Qué ejercicios de la lista debo **evitar** o modificar por mis lesiones, con el motivo. No los incluyas en ninguna rutina.",
+    "6. Alternativas más seguras (aunque no estén en la lista) para que yo decida si las añado.",
     "",
     "Notas sobre los datos: los pesos están en kg; el «1RM estimado» es la media de las fórmulas de Epley y Brzycki (con un máximo de 12 repeticiones); si hay varios registros el mismo día se toma el mejor.",
     "",
@@ -147,12 +155,22 @@ export function buildRoutineMarkdown(
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
+/** Lesiones del usuario, incluidas en el prompt para que la IA las respete. */
+export const INJURIES = [
+  "Cadera derecha: rotura del labrum (zona de las 12 a las 15 h).",
+  "Hombro izquierdo: luxación.",
+  "Codo derecho: epicondilitis.",
+];
+
 export const EXPORT_FILE_NAME = "gymmy-rutinas.md";
 
 function protocolSection(catalog: Exercise[]): string[] {
   const hasWarmup = catalog.some((exercise) => exercise.id === WARMUP_ID);
   const sample = catalog.find(
     (exercise) => exercise.tracking !== "time" && exercise.v1?.var === "peso",
+  );
+  const avoidSample = catalog.find(
+    (exercise) => exercise.tracking !== "time" && exercise.id !== sample?.id,
   );
   const example = JSON.stringify(
     {
@@ -171,6 +189,9 @@ function protocolSection(catalog: Exercise[]): string[] {
           : {}),
         ...(hasWarmup ? { [WARMUP_ID]: { minutes: WARMUP_MINUTES } } : {}),
       },
+      avoid: avoidSample
+        ? { [avoidSample.id]: "motivo breve (lesión afectada)" }
+        : {},
       notes: "Texto breve opcional con el motivo de los cambios.",
     },
     null,
@@ -191,6 +212,7 @@ function protocolSection(catalog: Exercise[]): string[] {
           `- Regla fija: el calentamiento en la cinta de correr (\`${WARMUP_ID}\`) de ${WARMUP_MINUTES} minutos se hace **todos los días**. Gymmy lo añade siempre; no lo incluyas en las rutinas.`,
         ]
       : []),
+    "- `avoid`: ejercicios de la lista que debo evitar por mis lesiones (id → motivo breve). Gymmy los marcará en rojo y los quitará de rutinas y objetivos.",
     "- `notes` es opcional.",
     "",
     "Ejemplo del formato:",

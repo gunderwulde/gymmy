@@ -51,7 +51,15 @@ function exerciseHistory(exerciseId: string): HistoryEntry[] {
   return historyByExercise.value.get(exerciseId) ?? [];
 }
 
+function avoidReason(exercise: Exercise): string | undefined {
+  return store.planRecord?.plan.avoid?.[exercise.id];
+}
+
 function targetFor(exercise: Exercise): string {
+  const reason = avoidReason(exercise);
+  if (reason !== undefined) {
+    return reason ? `Evitar: ${reason}` : "Evitar por tus lesiones";
+  }
   const target = store.planRecord?.plan.targets[exercise.id];
   return target ? targetText(exercise, target) : "";
 }
@@ -229,6 +237,7 @@ async function finishTimer() {
           :history="exerciseHistory(exercise.id)"
           :values="store.values[exercise.id] ?? {}"
           :target="targetFor(exercise)"
+          :warn="avoidReason(exercise) !== undefined"
           @update:value="
             ({ variable, value }) =>
               store.updateDraft(exercise.id, variable, value)
@@ -243,6 +252,7 @@ async function finishTimer() {
           :history="exerciseHistory(exercise.id)"
           :values="store.values[exercise.id] ?? {}"
           :target="targetFor(exercise)"
+          :warn="avoidReason(exercise) !== undefined"
           :elapsed-ms="store.timerElapsed(exercise.id)"
           :status="
             store.timer?.exerciseId !== exercise.id
