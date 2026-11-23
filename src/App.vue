@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRegisterSW } from "virtual:pwa-register/vue";
 import AppHeader from "./components/AppHeader/AppHeader.vue";
+import ExerciseCreateDialog from "./components/ExerciseCreateDialog/ExerciseCreateDialog.vue";
 import ExerciseList from "./components/ExerciseList/ExerciseList.vue";
 import PlanImportDialog from "./components/PlanImportDialog/PlanImportDialog.vue";
 import SharedDataDialog from "./components/SharedDataDialog/SharedDataDialog.vue";
@@ -16,6 +17,9 @@ const installable = ref(false);
 const updateDismissed = ref(false);
 const sharedData = ref<SharedData | null>(null);
 const planDialog = ref<InstanceType<typeof PlanImportDialog> | null>(null);
+const createDialog = ref<InstanceType<typeof ExerciseCreateDialog> | null>(
+  null,
+);
 const { needRefresh, updateServiceWorker } = useRegisterSW();
 
 interface InstallPromptEvent extends Event {
@@ -100,6 +104,7 @@ function errorMessage(error: unknown): string {
       @install="installApp"
       @export="exportRoutines"
       @import-plan="planDialog?.open()"
+      @create-exercise="createDialog?.open()"
     />
     <main>
       <ExerciseList />
@@ -111,6 +116,12 @@ function errorMessage(error: unknown): string {
     :catalog="store.catalog"
     :values="store.values"
     @apply="store.applyPlan"
+  />
+
+  <ExerciseCreateDialog
+    ref="createDialog"
+    :catalog="store.catalog"
+    @create="store.addCustomExercise"
   />
 
   <SharedDataDialog :data="sharedData" @close="sharedData = null" />

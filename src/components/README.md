@@ -14,15 +14,16 @@ Reglas comunes para todos los componentes de la interfaz. Cada componente tiene 
 
 ## Componentes
 
-| Componente                                           | Qué es                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------ |
-| [`AppHeader`](./AppHeader/README.md)                 | Cabecera: marca, fecha, instalar y exportar a Markdown.      |
-| [`ExerciseList`](./ExerciseList/README.md)           | Búsqueda, filtros y lista de ejercicios.                     |
-| [`ExerciseCardSets`](./ExerciseCardSets/README.md)   | La tarjeta abre el popup para editar y registrar series.     |
-| [`ExerciseCardTimed`](./ExerciseCardTimed/README.md) | Cronómetro y controles; la tarjeta abre el popup de edición. |
-| [`PlanImportDialog`](./PlanImportDialog/README.md)   | Importa el plan de la IA (portapapeles) con vista previa.    |
-| [`SharedDataDialog`](./SharedDataDialog/README.md)   | Aviso de datos recibidos desde otra app (share target).      |
-| [`UpdateBanner`](./UpdateBanner/README.md)           | Aviso de actualización disponible de la PWA.                 |
+| Componente                                                 | Qué es                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------ |
+| [`AppHeader`](./AppHeader/README.md)                       | Cabecera: marca, fecha, instalar y exportar a Markdown.      |
+| [`ExerciseList`](./ExerciseList/README.md)                 | Búsqueda, filtros y lista de ejercicios.                     |
+| [`ExerciseCardSets`](./ExerciseCardSets/README.md)         | La tarjeta abre el popup para editar y registrar series.     |
+| [`ExerciseCardTimed`](./ExerciseCardTimed/README.md)       | Cronómetro y controles; la tarjeta abre el popup de edición. |
+| [`ExerciseCreateDialog`](./ExerciseCreateDialog/README.md) | Formulario para crear ejercicios propios desde el móvil.     |
+| [`PlanImportDialog`](./PlanImportDialog/README.md)         | Importa el plan de la IA (portapapeles) con vista previa.    |
+| [`SharedDataDialog`](./SharedDataDialog/README.md)         | Aviso de datos recibidos desde otra app (share target).      |
+| [`UpdateBanner`](./UpdateBanner/README.md)                 | Aviso de actualización disponible de la PWA.                 |
 
 ## Reglas
 

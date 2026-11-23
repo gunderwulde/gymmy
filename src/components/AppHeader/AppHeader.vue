@@ -9,6 +9,7 @@ const emit = defineEmits<{
   install: [];
   export: [];
   "import-plan": [];
+  "create-exercise": [];
 }>();
 
 const today = computed(() =>
@@ -64,6 +65,17 @@ const today = computed(() =>
           >
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 4v12M6.5 11 12 16.5 17.5 11M5 20h14" />
+            </svg>
+          </button>
+          <button
+            class="install-button icon-button"
+            type="button"
+            title="Nuevo ejercicio"
+            aria-label="Crear un ejercicio nuevo"
+            @click="emit('create-exercise')"
+          >
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 5v14M5 12h14" />
             </svg>
           </button>
         </div>

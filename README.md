@@ -22,6 +22,7 @@ Publicada en <https://gunderwulde.github.io/gymmy/>.
 
 - Vue 3 con TypeScript y Vite; Pinia para el estado de interfaz; Dexie.js sobre IndexedDB para los datos locales; `vite-plugin-pwa` para manifiesto, service worker y precaché.
 - No hay archivos `.js` en el código fuente de la aplicación; Vite genera JavaScript empaquetado para el navegador. No se usa Axios ni otra librería HTTP externa. Gymmy no necesita comunicaciones HTTP ni credenciales para sus funciones locales y offline.
+- Los ejercicios propios (botón «+» de la cabecera: nombre, tipo, grupo, series con peso y repeticiones o temporizado) se guardan en la tabla `customExercises` de IndexedDB y se unen al catálogo base con imagen de relleno; solo se pueden crear, no editar ni borrar.
 - No se usa LocalStorage ni cookies: valores editados, historial y sesión del cronómetro se guardan en IndexedDB.
 - ESLint, Prettier y Vitest son herramientas de desarrollo. Las responsabilidades se separan entre componentes Vue, store Pinia, módulos de dominio testeables sin DOM y capa Dexie.
 - No se hacen peticiones HTTP. Si se incorpora una integración remota, se encapsulará exclusivamente en `Back4AppClient` con `fetch` nativo y nunca expondrá la Master Key.

@@ -1,6 +1,11 @@
 import Dexie, { type Table } from "dexie";
 import type { PlanRecord } from "../plan";
-import type { ExerciseValue, HistoryEntry, TimerSession } from "../types";
+import type {
+  Exercise,
+  ExerciseValue,
+  HistoryEntry,
+  TimerSession,
+} from "../types";
 
 export interface BackupRecord {
   id?: number;
@@ -19,6 +24,7 @@ export class GymmyDatabase extends Dexie {
   sessions!: Table<TimerSession, string>;
   backups!: Table<BackupRecord, number>;
   plans!: Table<PlanRecord, string>;
+  customExercises!: Table<Exercise, string>;
 
   constructor(name = "gymmy") {
     super(name);
@@ -112,6 +118,14 @@ export class GymmyDatabase extends Dexie {
       sessions: "&id",
       backups: "++id, createdAt",
       plans: "&id",
+    });
+    this.version(5).stores({
+      exerciseValues: "&exerciseId",
+      history: "++id, exerciseId, date",
+      sessions: "&id",
+      backups: "++id, createdAt",
+      plans: "&id",
+      customExercises: "&id",
     });
   }
 }
@@ -286,6 +300,29 @@ export async function saveTimerSession(session: TimerSession): Promise<void> {
 
 export async function clearTimerSession(): Promise<void> {
   await database.sessions.delete("active");
+}
+
+export async function loadCustomExercises(): Promise<Exercise[]> {
+  const items: unknown[] = await database.customExercises.toArray();
+  return items.filter(isCustomExercise);
+}
+
+export function isCustomExercise(value: unknown): value is Exercise {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<Exercise>;
+  return (
+    typeof item.id === "string" &&
+    /^[a-z0-9-]+$/.test(item.id) &&
+    typeof item.name === "string" &&
+    item.name.length > 0 &&
+    (item.type === "machine" || item.type === "exercise") &&
+    typeof item.muscleGroup === "string" &&
+    typeof item.image === "string"
+  );
+}
+
+export async function saveCustomExercise(exercise: Exercise): Promise<void> {
+  await database.customExercises.put(exercise);
 }
 
 export async function loadPlanRecord(): Promise<PlanRecord | null> {

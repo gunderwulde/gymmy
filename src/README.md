@@ -6,11 +6,12 @@ Código de la aplicación. Complementa al [README.md](../README.md) raíz; en ca
 
 [`App.vue`](./App.vue) es **solo un contenedor**: no contiene lógica de negocio ni marcado de ejercicios. Su única responsabilidad es componer, en este orden:
 
-1. `AppHeader`: cabecera con marca, fecha, botón «Instalar» y botón «Compartir datos con la IA».
+1. `AppHeader`: cabecera con marca, fecha, botón «Instalar» y botones de compartir con la IA, pegar plan y crear ejercicio («+»).
 2. `ExerciseList`: búsqueda, filtros y lista de ejercicios.
 3. `PlanImportDialog`: importa el plan de la IA desde el portapapeles.
-4. `SharedDataDialog`: aviso de datos recibidos por la hoja de compartir.
-5. `UpdateBanner`: aviso de nueva versión disponible.
+4. `ExerciseCreateDialog`: formulario para crear ejercicios propios.
+5. `SharedDataDialog`: aviso de datos recibidos por la hoja de compartir.
+6. `UpdateBanner`: aviso de nueva versión disponible.
 
 `App.vue` conecta los componentes entre sí (por ejemplo, el evento `export` de `AppHeader` genera el Markdown con `exportMarkdown.ts` y lo comparte con `share.ts`) y arranca la carga inicial del store. No importa componentes de ejercicio directamente: eso lo hace `ExerciseList`.
 

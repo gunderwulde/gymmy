@@ -5,8 +5,10 @@ import {
   addSetEntry,
   addTimeEntry,
   applyPlanRecord,
+  loadCustomExercises,
   loadPlanRecord,
   loadWorkoutData,
+  saveCustomExercise,
   savePlanRecord,
   saveExerciseValue,
   saveTimerSession,
@@ -83,7 +85,12 @@ export const useWorkoutStore = defineStore("workout", () => {
 
   async function load() {
     try {
-      catalog.value = loadCatalog();
+      const base = loadCatalog();
+      const baseIds = new Set(base.map((item) => item.id));
+      const custom = (await loadCustomExercises()).filter(
+        (item) => !baseIds.has(item.id),
+      );
+      catalog.value = [...base, ...custom];
       const data = await loadWorkoutData();
       history.value = data.history;
       blocked.value = data.blocked;
@@ -377,6 +384,40 @@ export const useWorkoutStore = defineStore("workout", () => {
     }
   }
 
+  /** Guarda un ejercicio creado por el usuario y lo añade al catálogo. */
+  async function addCustomExercise(exercise: Exercise): Promise<boolean> {
+    if (blocked.value) {
+      announce(
+        "El almacenamiento está bloqueado para proteger los datos dañados.",
+        true,
+      );
+      return false;
+    }
+    if (catalog.value.some((item) => item.id === exercise.id)) {
+      announce("Ya existe un ejercicio con ese id.", true);
+      return false;
+    }
+    const saved = plainCopy(exercise);
+    try {
+      await saveCustomExercise(saved);
+    } catch (error) {
+      announce(`No se pudo guardar el ejercicio: ${errorMessage(error)}`, true);
+      return false;
+    }
+    catalog.value = [...catalog.value, saved];
+    values.value = {
+      ...values.value,
+      [saved.id]: Object.fromEntries(
+        exerciseVariables(saved).map((variable) => [
+          variable.var,
+          String(variable.default),
+        ]),
+      ),
+    };
+    announce(`Ejercicio «${saved.name}» creado.`);
+    return true;
+  }
+
   /** Elige a mano la rutina de hoy (`null` = solo calentamiento). */
   async function selectRoutine(id: string | null): Promise<void> {
     if (!planRecord.value) return;
@@ -415,6 +456,7 @@ export const useWorkoutStore = defineStore("workout", () => {
     routineId,
     todayIds,
     applyPlan,
+    addCustomExercise,
     selectRoutine,
     load,
     updateDraft,

@@ -16,11 +16,12 @@ Cabecera de la aplicación: un único bloque (hero) con la marca y la fecha.
 | ------------- | --------- | ---------------------------- |
 | `installable` | `boolean` | Muestra el botón «Instalar». |
 
-| Evento        | Carga | Cuándo                                 |
-| ------------- | ----- | -------------------------------------- |
-| `install`     | —     | Al pulsar «Instalar».                  |
-| `import-plan` | —     | Al pulsar «Pegar plan de la IA».       |
-| `export`      | —     | Al pulsar «Compartir datos con la IA». |
+| Evento            | Carga | Cuándo                                 |
+| ----------------- | ----- | -------------------------------------- |
+| `install`         | —     | Al pulsar «Instalar».                  |
+| `import-plan`     | —     | Al pulsar «Pegar plan de la IA».       |
+| `export`          | —     | Al pulsar «Compartir datos con la IA». |
+| `create-exercise` | —     | Al pulsar «+» (Nuevo ejercicio).       |
 
 ## Reglas
 
