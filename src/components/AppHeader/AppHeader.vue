@@ -10,6 +10,7 @@ const emit = defineEmits<{
   export: [];
   "import-plan": [];
   "create-exercise": [];
+  evaluate: [];
 }>();
 
 const today = computed(() =>
@@ -76,6 +77,18 @@ const today = computed(() =>
           >
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+          <button
+            class="install-button icon-button"
+            type="button"
+            title="¿Cómo ha ido?"
+            aria-label="Evaluar la sesión con la IA"
+            @click="emit('evaluate')"
+          >
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M4 5h16v11H9l-5 4z" />
+              <path d="m8.5 10.5 2.5 2.5 4.5-4.5" />
             </svg>
           </button>
         </div>

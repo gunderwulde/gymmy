@@ -12,7 +12,7 @@ import {
   saveExerciseValue,
   saveTimerSession,
 } from "../storage/database";
-import type { Plan, PlanRecord } from "../plan";
+import { mergePlan, type Plan, type PlanRecord } from "../plan";
 import { elapsedMilliseconds, formatElapsedTime } from "../timer";
 import {
   exerciseVariables,
@@ -325,7 +325,21 @@ export const useWorkoutStore = defineStore("workout", () => {
   }
 
   /** Guarda el plan de la IA y sustituye los valores editados por los objetivos. */
-  async function applyPlan(plan: Plan): Promise<boolean> {
+  function applyPlan(plan: Plan): Promise<boolean> {
+    return savePlan(plan, plan.targets, "Plan de la IA aplicado.");
+  }
+
+  /** Fusiona cambios parciales: solo toca los valores que cambian. */
+  function applyAdjustment(changes: Plan): Promise<boolean> {
+    const merged = mergePlan(planRecord.value?.plan ?? null, changes);
+    return savePlan(merged, changes.targets, "Cambios aplicados.");
+  }
+
+  async function savePlan(
+    plan: Plan,
+    valueTargets: Plan["targets"],
+    done: string,
+  ): Promise<boolean> {
     if (blocked.value) {
       announce(
         "El almacenamiento está bloqueado para proteger los datos dañados.",
@@ -336,7 +350,7 @@ export const useWorkoutStore = defineStore("workout", () => {
     const drafts = { ...values.value };
     const stored: ExerciseValue[] = [];
     for (const exercise of catalog.value) {
-      const target = plan.targets[exercise.id];
+      const target = valueTargets[exercise.id];
       const variables = exerciseVariables(exercise);
       if (!target || !variables.length) continue;
       const merged: Record<string, number> = {};
@@ -363,7 +377,7 @@ export const useWorkoutStore = defineStore("workout", () => {
       await applyPlanRecord(record, stored);
       values.value = drafts;
       planRecord.value = record;
-      announce("Plan de la IA aplicado.");
+      announce(done);
       return true;
     } catch (error) {
       announce(`No se pudo aplicar el plan: ${errorMessage(error)}`, true);
@@ -426,6 +440,7 @@ export const useWorkoutStore = defineStore("workout", () => {
     sortedCatalog,
     planRecord,
     applyPlan,
+    applyAdjustment,
     addCustomExercise,
     load,
     updateDraft,

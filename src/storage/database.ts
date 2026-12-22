@@ -25,6 +25,7 @@ export class GymmyDatabase extends Dexie {
   backups!: Table<BackupRecord, number>;
   plans!: Table<PlanRecord, string>;
   customExercises!: Table<Exercise, string>;
+  settings!: Table<{ id: "groq"; apiKey: string }, string>;
 
   constructor(name = "gymmy") {
     super(name);
@@ -126,6 +127,15 @@ export class GymmyDatabase extends Dexie {
       backups: "++id, createdAt",
       plans: "&id",
       customExercises: "&id",
+    });
+    this.version(6).stores({
+      exerciseValues: "&exerciseId",
+      history: "++id, exerciseId, date",
+      sessions: "&id",
+      backups: "++id, createdAt",
+      plans: "&id",
+      customExercises: "&id",
+      settings: "&id",
     });
   }
 }
@@ -323,6 +333,19 @@ export function isCustomExercise(value: unknown): value is Exercise {
 
 export async function saveCustomExercise(exercise: Exercise): Promise<void> {
   await database.customExercises.put(exercise);
+}
+
+export async function loadApiKey(): Promise<string> {
+  const record = await database.settings.get("groq");
+  return typeof record?.apiKey === "string" ? record.apiKey : "";
+}
+
+export async function saveApiKey(apiKey: string): Promise<void> {
+  await database.settings.put({ id: "groq", apiKey });
+}
+
+export async function deleteApiKey(): Promise<void> {
+  await database.settings.delete("groq");
 }
 
 export async function loadPlanRecord(): Promise<PlanRecord | null> {

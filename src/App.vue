@@ -2,12 +2,15 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRegisterSW } from "virtual:pwa-register/vue";
 import AppHeader from "./components/AppHeader/AppHeader.vue";
+import EvaluationDialog from "./components/EvaluationDialog/EvaluationDialog.vue";
 import ExerciseCreateDialog from "./components/ExerciseCreateDialog/ExerciseCreateDialog.vue";
 import ExerciseList from "./components/ExerciseList/ExerciseList.vue";
 import PlanImportDialog from "./components/PlanImportDialog/PlanImportDialog.vue";
 import SharedDataDialog from "./components/SharedDataDialog/SharedDataDialog.vue";
 import UpdateBanner from "./components/UpdateBanner/UpdateBanner.vue";
 import { useWorkoutStore } from "./stores/workout";
+import { useGroqEvaluation } from "./useGroqEvaluation";
+import type { Session, SessionAnswers } from "./evaluation";
 import { buildRoutineMarkdown, EXPORT_FILE_NAME } from "./exportMarkdown";
 import { shareMarkdown } from "./share";
 import { readSharedData, SHARE_PARAMS, type SharedData } from "./sharedData";
@@ -20,6 +23,11 @@ const planDialog = ref<InstanceType<typeof PlanImportDialog> | null>(null);
 const createDialog = ref<InstanceType<typeof ExerciseCreateDialog> | null>(
   null,
 );
+const evaluationDialog = ref<InstanceType<typeof EvaluationDialog> | null>(
+  null,
+);
+const groq = useGroqEvaluation();
+const hasGroqKey = groq.hasKey;
 const { needRefresh, updateServiceWorker } = useRegisterSW();
 
 interface InstallPromptEvent extends Event {
@@ -76,6 +84,32 @@ async function exportRoutines() {
   }
 }
 
+async function openEvaluation() {
+  try {
+    await groq.refreshKey();
+    evaluationDialog.value?.open();
+  } catch (error) {
+    store.announce(`No se pudo abrir: ${errorMessage(error)}`, true);
+  }
+}
+
+function evaluateSession(session: Session, answers: SessionAnswers) {
+  return groq.evaluate(
+    session,
+    answers,
+    store.catalog,
+    store.planRecord?.plan.avoid ?? {},
+  );
+}
+
+async function changeKey(action: Promise<void>) {
+  try {
+    await action;
+  } catch (error) {
+    store.announce(`No se pudo guardar: ${errorMessage(error)}`, true);
+  }
+}
+
 function receiveSharedData() {
   sharedData.value = readSharedData(window.location.search);
   if (!sharedData.value) return;
@@ -110,6 +144,7 @@ function errorMessage(error: unknown): string {
       @export="exportRoutines"
       @import-plan="planDialog?.open()"
       @create-exercise="createDialog?.open()"
+      @evaluate="openEvaluation"
     />
     <main>
       <ExerciseList />
@@ -127,6 +162,18 @@ function errorMessage(error: unknown): string {
     ref="createDialog"
     :catalog="store.catalog"
     @create="store.addCustomExercise"
+  />
+
+  <EvaluationDialog
+    ref="evaluationDialog"
+    :catalog="store.catalog"
+    :history="store.history"
+    :values="store.values"
+    :has-key="hasGroqKey"
+    :evaluate="evaluateSession"
+    @save-key="changeKey(groq.saveKey($event))"
+    @clear-key="changeKey(groq.clearKey())"
+    @apply="store.applyAdjustment"
   />
 
   <SharedDataDialog :data="sharedData" @close="sharedData = null" />

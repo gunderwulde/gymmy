@@ -57,6 +57,11 @@ export interface PlanChange {
 
 const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
 
+export function localDayKey(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 function stripAccents(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
@@ -204,7 +209,11 @@ function parseAvoid(
  * JSON con `"gymmy": 1`), lo valida contra el catálogo y devuelve el plan
  * normalizado. Lo que no se reconoce se descarta con un aviso.
  */
-export function parsePlan(text: string, catalog: Exercise[]): ParsedPlan {
+export function parsePlan(
+  text: string,
+  catalog: Exercise[],
+  { allowAvoidOnly = false } = {},
+): ParsedPlan {
   let raw: Record<string, unknown> | null = null;
   for (const candidate of candidates(text)) {
     try {
@@ -229,13 +238,15 @@ export function parsePlan(text: string, catalog: Exercise[]): ParsedPlan {
   const routines = parseRoutines(raw.routines, known, warnings);
   const targets = parseTargets(raw.targets, known, warnings);
 
-  if (!routines.length && !Object.keys(targets).length) {
+  const avoid = parseAvoid(raw.avoid, known, warnings);
+  const onlyAvoid = allowAvoidOnly && Object.keys(avoid).length > 0;
+
+  if (!routines.length && !Object.keys(targets).length && !onlyAvoid) {
     return {
       ok: false,
       error: "El plan no contiene rutinas ni objetivos válidos.",
     };
   }
-  const avoid = parseAvoid(raw.avoid, known, warnings);
   for (const routine of routines) {
     routine.exercises = routine.exercises.filter((id) => !(id in avoid));
   }
@@ -255,6 +266,30 @@ export function parsePlan(text: string, catalog: Exercise[]): ParsedPlan {
       notes: typeof raw.notes === "string" ? raw.notes.trim() : "",
     },
     warnings,
+  };
+}
+
+/** Añade cambios parciales al plan actual sin perder el resto. */
+export function mergePlan(current: Plan | null, changes: Plan): Plan {
+  const avoid = { ...current?.avoid, ...changes.avoid };
+  const targets: Record<string, PlanTarget> = { ...current?.targets };
+  for (const [id, target] of Object.entries(changes.targets)) {
+    targets[id] = {
+      ...targets[id],
+      ...target,
+      values: { ...targets[id]?.values, ...target.values },
+    };
+  }
+  for (const id of Object.keys(avoid)) delete targets[id];
+  return {
+    routines: (current?.routines ?? []).map((routine) => ({
+      ...routine,
+      exercises: routine.exercises.filter((id) => !(id in avoid)),
+    })),
+    targets,
+    daily: (current?.daily ?? []).filter((id) => !(id in avoid)),
+    avoid,
+    notes: current?.notes ?? "",
   };
 }
 
