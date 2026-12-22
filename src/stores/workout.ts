@@ -325,20 +325,15 @@ export const useWorkoutStore = defineStore("workout", () => {
   }
 
   /** Guarda el plan de la IA y sustituye los valores editados por los objetivos. */
-  function applyPlan(plan: Plan): Promise<boolean> {
-    return savePlan(plan, plan.targets, "Plan de la IA aplicado.");
-  }
-
   /** Fusiona cambios parciales: solo toca los valores que cambian. */
   function applyAdjustment(changes: Plan): Promise<boolean> {
     const merged = mergePlan(planRecord.value?.plan ?? null, changes);
-    return savePlan(merged, changes.targets, "Cambios aplicados.");
+    return savePlan(merged, changes.targets);
   }
 
   async function savePlan(
     plan: Plan,
     valueTargets: Plan["targets"],
-    done: string,
   ): Promise<boolean> {
     if (blocked.value) {
       announce(
@@ -377,7 +372,7 @@ export const useWorkoutStore = defineStore("workout", () => {
       await applyPlanRecord(record, stored);
       values.value = drafts;
       planRecord.value = record;
-      announce(done);
+      announce("Cambios aplicados.");
       return true;
     } catch (error) {
       announce(`No se pudo aplicar el plan: ${errorMessage(error)}`, true);
@@ -439,7 +434,6 @@ export const useWorkoutStore = defineStore("workout", () => {
     messageIsError,
     sortedCatalog,
     planRecord,
-    applyPlan,
     applyAdjustment,
     addCustomExercise,
     load,

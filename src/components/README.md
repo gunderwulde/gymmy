@@ -22,8 +22,6 @@ Reglas comunes para todos los componentes de la interfaz. Cada componente tiene 
 | [`ExerciseCardTimed`](./ExerciseCardTimed/README.md)       | Cronómetro y controles; la tarjeta abre el popup de edición. |
 | [`ExerciseCreateDialog`](./ExerciseCreateDialog/README.md) | Formulario para crear ejercicios propios desde el móvil.     |
 | [`EvaluationDialog`](./EvaluationDialog/README.md)         | Test de la sesión y evaluación con Groq.                     |
-| [`PlanImportDialog`](./PlanImportDialog/README.md)         | Importa el plan de la IA (portapapeles) con vista previa.    |
-| [`SharedDataDialog`](./SharedDataDialog/README.md)         | Aviso de datos recibidos desde otra app (share target).      |
 | [`UpdateBanner`](./UpdateBanner/README.md)                 | Aviso de actualización disponible de la PWA.                 |
 
 ## Reglas

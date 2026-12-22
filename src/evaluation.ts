@@ -1,5 +1,5 @@
 import type { ChatMessage } from "./ai/groqClient";
-import { INJURIES } from "./exportMarkdown";
+import { INJURIES } from "./injuries";
 import {
   PLAN_FENCE,
   PLAN_VERSION,

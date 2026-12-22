@@ -68,7 +68,6 @@ describe("evaluación con Groq", () => {
       database.history.clear(),
     ]);
     const store = useWorkoutStore();
-    await store.load();
     const plan = parsePlan(
       JSON.stringify({
         gymmy: 1,
@@ -81,7 +80,12 @@ describe("evaluación con Groq", () => {
       catalog,
     );
     if (!plan.ok) throw new Error(plan.error);
-    await store.applyPlan(plan.plan);
+    await database.plans.put({
+      id: "current",
+      plan: plan.plan,
+      receivedAt: new Date().toISOString(),
+    });
+    await store.load();
     store.updateDraft("remo-sentado", "peso", "35");
     await store.applyAdjustment(parseEvaluation(reply, catalog).adjustment!);
     const saved = store.planRecord!.plan;

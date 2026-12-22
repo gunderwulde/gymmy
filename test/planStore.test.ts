@@ -30,7 +30,7 @@ describe("aplicar plan en el store", () => {
     if (!result.ok) throw new Error(result.error);
     const store = useWorkoutStore();
     await store.load();
-    expect(await store.applyPlan(reactive(result.plan))).toBe(true);
+    expect(await store.applyAdjustment(reactive(result.plan))).toBe(true);
     expect(store.values["pec-deck"]).toEqual({ peso: "45", repeticiones: "8" });
     expect(await database.exerciseValues.get("pec-deck")).toMatchObject({
       values: { peso: 45, repeticiones: 8 },

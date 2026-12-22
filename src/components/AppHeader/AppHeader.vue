@@ -7,8 +7,6 @@ defineProps<{
 
 const emit = defineEmits<{
   install: [];
-  export: [];
-  "import-plan": [];
   "create-exercise": [];
   evaluate: [];
 }>();
@@ -42,31 +40,6 @@ const today = computed(() =>
             @click="emit('install')"
           >
             Instalar
-          </button>
-          <button
-            class="install-button icon-button"
-            type="button"
-            title="Compartir datos con la IA"
-            aria-label="Compartir datos con la IA"
-            @click="emit('export')"
-          >
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
-              <path
-                d="M10 4c.8 4.6 2.4 6.2 7 7-4.6.8-6.2 2.4-7 7-.8-4.6-2.4-6.2-7-7 4.6-.8 6.2-2.4 7-7Z"
-              />
-              <path d="M18.5 3v4M16.5 5h4M18 17v3M16.5 18.5h3" />
-            </svg>
-          </button>
-          <button
-            class="install-button icon-button"
-            type="button"
-            title="Pegar plan de la IA"
-            aria-label="Pegar el plan de la IA desde el portapapeles"
-            @click="emit('import-plan')"
-          >
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M12 4v12M6.5 11 12 16.5 17.5 11M5 20h14" />
-            </svg>
           </button>
           <button
             class="install-button icon-button"

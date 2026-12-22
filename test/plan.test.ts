@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadCatalog } from "../src/catalog";
-import { buildRoutineMarkdown } from "../src/exportMarkdown";
 import {
   parsePlan,
   planChanges,
@@ -71,14 +70,6 @@ describe("plan de la IA", () => {
   it("acepta JSON sin vallas de código", () => {
     const json = answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1);
     expect(parsePlan(json, catalog).ok).toBe(true);
-  });
-
-  it("el ejemplo del .md exportado es un plan válido", () => {
-    const markdown = buildRoutineMarkdown(catalog, []);
-    expect(markdown).toContain("Protocolo de respuesta");
-    expect(markdown).toContain("`pec-deck`");
-    const result = parsePlan(markdown, catalog);
-    expect(result.ok).toBe(true);
   });
 
   it("describe objetivos y cambios", () => {
