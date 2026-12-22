@@ -16,7 +16,7 @@ Reglas comunes para todos los componentes de la interfaz. Cada componente tiene 
 
 | Componente                                                 | Qué es                                                       |
 | ---------------------------------------------------------- | ------------------------------------------------------------ |
-| [`AppHeader`](./AppHeader/README.md)                       | Cabecera: marca, fecha, instalar y exportar a Markdown.      |
+| [`AppHeader`](./AppHeader/README.md)                       | Cabecera: marca, fecha, instalar, crear y evaluar.           |
 | [`ExerciseList`](./ExerciseList/README.md)                 | Búsqueda, filtros y lista de ejercicios.                     |
 | [`ExerciseCardSets`](./ExerciseCardSets/README.md)         | La tarjeta abre el popup para editar y registrar series.     |
 | [`ExerciseCardTimed`](./ExerciseCardTimed/README.md)       | Cronómetro y controles; la tarjeta abre el popup de edición. |
