@@ -160,68 +160,59 @@ export function doneOnDay(
   });
 }
 
-export function sortPendingFirst<T extends { id: string }>(
-  catalog: T[],
-  history: Array<{ exerciseId: string; date: string }>,
-  day: Date,
-): T[] {
-  const done = new Set(
-    catalog
-      .filter((exercise) => doneOnDay(history, exercise.id, day))
-      .map((exercise) => exercise.id),
-  );
-  return [
-    ...catalog.filter((exercise) => !done.has(exercise.id)),
-    ...catalog.filter((exercise) => done.has(exercise.id)),
-  ];
+/** El cardio (calentamiento) cuenta como un solo ejercicio. */
+function usageKey(item: { id: string; muscleGroup?: string }): string {
+  // El asterisco no puede aparecer en un id, así que no choca con ninguno.
+  return item.muscleGroup === "cardio" ? "*cardio" : item.id;
 }
 
-export function sortByLatestUsage<T extends { id: string }>(
+/** Como `doneOnDay`, pero hacer un cardio marca como hechos todos los cardio. */
+export function doneOnDayAsOne(
+  catalog: Array<{ id: string; muscleGroup?: string }>,
+  history: Array<{ exerciseId: string; date: string }>,
+  exercise: { id: string; muscleGroup?: string },
+  day: Date,
+): boolean {
+  const key = usageKey(exercise);
+  return catalog.some(
+    (item) => usageKey(item) === key && doneOnDay(history, item.id, day),
+  );
+}
+
+/**
+ * Primero lo que lleva más tiempo sin usarse: los nunca usados, en el orden del
+ * catálogo, y después por último uso, del más antiguo al más reciente. El cardio
+ * comparte la fecha de su último uso, así que se mueve en bloque (dentro, primero
+ * el que lleva más sin hacerse). Los ejercicios a evitar van siempre al final.
+ */
+export function sortByLeastRecentUse<
+  T extends { id: string; muscleGroup?: string },
+>(
   catalog: T[],
   history: Array<{ exerciseId: string; date: string }>,
+  avoidIds: ReadonlySet<string> = new Set(),
 ): T[] {
-  const latestDates = new Map<string, number>();
+  const ownDates = new Map<string, number>();
   for (const entry of history) {
     const date = Date.parse(entry.date);
-    if (
-      !latestDates.has(entry.exerciseId) ||
-      date > latestDates.get(entry.exerciseId)!
-    ) {
-      latestDates.set(entry.exerciseId, date);
+    if (date > (ownDates.get(entry.exerciseId) ?? 0)) {
+      ownDates.set(entry.exerciseId, date);
     }
   }
-  return catalog
-    .map((exercise, index) => ({
-      exercise,
-      index,
-      lastUsed: latestDates.get(exercise.id) ?? null,
-    }))
-    .sort((a, b) => {
-      if (a.lastUsed === null && b.lastUsed !== null) return 1;
-      if (a.lastUsed !== null && b.lastUsed === null) return -1;
-      return (b.lastUsed ?? 0) - (a.lastUsed ?? 0) || a.index - b.index;
-    })
-    .map(({ exercise }) => exercise);
-}
-
-/** Los ejercicios de hoy primero (y, dentro de cada grupo, los pendientes antes). */
-export function sortForToday<T extends { id: string }>(
-  catalog: T[],
-  history: Array<{ exerciseId: string; date: string }>,
-  day: Date,
-  todayIds: Set<string> | null,
-): T[] {
-  if (!todayIds) return sortPendingFirst(catalog, history, day);
-  return [
-    ...sortPendingFirst(
-      catalog.filter((exercise) => todayIds.has(exercise.id)),
-      history,
-      day,
-    ),
-    ...sortPendingFirst(
-      catalog.filter((exercise) => !todayIds.has(exercise.id)),
-      history,
-      day,
-    ),
-  ];
+  const sharedDates = new Map<string, number>();
+  for (const item of catalog) {
+    const key = usageKey(item);
+    sharedDates.set(
+      key,
+      Math.max(sharedDates.get(key) ?? 0, ownDates.get(item.id) ?? 0),
+    );
+  }
+  const own = (item: T) => ownDates.get(item.id) ?? 0;
+  const shared = (item: T) => sharedDates.get(usageKey(item)) ?? 0;
+  return [...catalog].sort(
+    (a, b) =>
+      Number(avoidIds.has(a.id)) - Number(avoidIds.has(b.id)) ||
+      shared(a) - shared(b) ||
+      own(a) - own(b),
+  );
 }

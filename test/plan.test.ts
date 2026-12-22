@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadCatalog, sortForToday } from "../src/catalog";
+import { loadCatalog } from "../src/catalog";
 import { buildRoutineMarkdown } from "../src/exportMarkdown";
 import {
-  activeRoutineId,
   parsePlan,
   planChanges,
-  routineForDate,
   targetText,
-  todayExerciseIds,
   type PlanRecord,
 } from "../src/plan";
 import {
@@ -84,25 +81,6 @@ describe("plan de la IA", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("elige la rutina por día de la semana y permite cambiarla a mano", () => {
-    const result = parsePlan(answer, catalog);
-    if (!result.ok) throw new Error(result.error);
-    const monday = new Date(2026, 5, 15, 12);
-    const wednesday = new Date(2026, 5, 17, 12);
-    expect(routineForDate(result.plan, monday)?.id).toBe("empuje");
-    expect(routineForDate(result.plan, wednesday)).toBeNull();
-    const record: PlanRecord = {
-      id: "current",
-      plan: result.plan,
-      receivedAt: monday.toISOString(),
-      override: { day: "2026-06-15", routineId: "tiron" },
-    };
-    expect(activeRoutineId(record, monday)).toBe("tiron");
-    expect(activeRoutineId(record, wednesday)).toBeNull();
-    const ids = todayExerciseIds(result.plan, "empuje");
-    expect([...ids].sort()).toEqual(["pec-deck", "press-hombros"]);
-  });
-
   it("describe objetivos y cambios", () => {
     const result = parsePlan(answer, catalog);
     if (!result.ok) throw new Error(result.error);
@@ -126,23 +104,6 @@ describe("plan de la IA", () => {
   });
 });
 
-describe("orden con plan", () => {
-  it("pone primero los ejercicios de hoy y, dentro, los pendientes", () => {
-    const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
-    const day = new Date(2026, 5, 15, 12);
-    const history = [{ exerciseId: "b", date: day.toISOString() }];
-    expect(
-      sortForToday(items, history, day, new Set(["b", "c"])).map((i) => i.id),
-    ).toEqual(["c", "b", "a", "d"]);
-    expect(sortForToday(items, history, day, null).map((i) => i.id)).toEqual([
-      "a",
-      "c",
-      "d",
-      "b",
-    ]);
-  });
-});
-
 describe("persistencia del plan", () => {
   beforeEach(async () => {
     await database.open();
@@ -157,7 +118,6 @@ describe("persistencia del plan", () => {
       id: "current",
       plan: result.plan,
       receivedAt: new Date().toISOString(),
-      override: null,
     };
     await applyPlanRecord(record, [
       { exerciseId: "pec-deck", values: { peso: 42.5, repeticiones: 10 } },

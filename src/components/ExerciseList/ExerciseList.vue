@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, type ComponentPublicInstance } from "vue";
-import { doneOnDay, exerciseZone, sortForToday } from "../../catalog";
+import { doneOnDayAsOne, exerciseZone } from "../../catalog";
 import { targetText } from "../../plan";
 import { useWorkoutStore } from "../../stores/workout";
 import type { Exercise, ExerciseZone, HistoryEntry } from "../../types";
@@ -22,20 +22,13 @@ type CardEditor = {
 };
 const cardEditors = new Map<string, CardEditor>();
 
-const filteredExercises = computed(() => {
-  const ordered = sortForToday(
-    store.sortedCatalog,
-    store.history,
-    new Date(),
-    store.todayIds,
-  );
-  return ordered.filter((exercise) => {
-    return (
+const filteredExercises = computed(() =>
+  store.sortedCatalog.filter(
+    (exercise) =>
       selectedZone.value === "all" ||
-      exerciseZone(exercise.muscleGroup) === selectedZone.value
-    );
-  });
-});
+      exerciseZone(exercise.muscleGroup) === selectedZone.value,
+  ),
+);
 
 const historyByExercise = computed(() => {
   const map = new Map<string, HistoryEntry[]>();
@@ -64,17 +57,8 @@ function targetFor(exercise: Exercise): string {
   return target ? targetText(exercise, target) : "";
 }
 
-function isOffToday(exercise: Exercise): boolean {
-  return store.todayIds !== null && !store.todayIds.has(exercise.id);
-}
-
-function chooseRoutine(event: Event) {
-  if (!(event.target instanceof HTMLSelectElement)) return;
-  void store.selectRoutine(event.target.value || null);
-}
-
 function isDoneToday(exercise: Exercise): boolean {
-  return doneOnDay(store.history, exercise.id, new Date());
+  return doneOnDayAsOne(store.catalog, store.history, exercise, new Date());
 }
 
 function setCardEditor(
@@ -177,19 +161,6 @@ async function finishTimer() {
         </button>
       </div>
     </div>
-    <label v-if="store.planRecord" class="routine-picker">
-      Rutina de hoy
-      <select :value="store.routineId ?? ''" @change="chooseRoutine">
-        <option value="">Solo calentamiento</option>
-        <option
-          v-for="routine in store.planRecord.plan.routines"
-          :key="routine.id"
-          :value="routine.id"
-        >
-          {{ routine.name }}
-        </option>
-      </select>
-    </label>
     <p
       v-if="store.message"
       class="app-message"
@@ -214,7 +185,7 @@ async function finishTimer() {
         class="exercise-card"
         :class="{
           'is-done-today': isDoneToday(exercise),
-          'is-off-today': isOffToday(exercise),
+          'is-avoided': avoidReason(exercise) !== undefined,
         }"
         :data-exercise-id="exercise.id"
       >
@@ -379,30 +350,8 @@ h2 {
   background: #2b1a19;
 }
 
-.exercise-card.is-off-today {
+.exercise-card.is-avoided {
   opacity: 0.5;
-}
-
-.routine-picker {
-  flex: 0 0 auto;
-  margin-bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.routine-picker select {
-  min-height: 40px;
-  min-width: 0;
-  flex: 1;
-  padding: 0 8px;
-  border: 1px solid #35433a;
-  border-radius: 8px;
-  background: #111813;
-  color: var(--text);
-  font-size: 16px;
 }
 
 .card-activation {

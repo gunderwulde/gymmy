@@ -345,10 +345,6 @@ export function isPlanRecord(value: unknown): value is PlanRecord {
   );
 }
 
-export async function savePlanRecord(record: PlanRecord): Promise<void> {
-  await database.plans.put(record);
-}
-
 /** Guarda el plan y los valores objetivo en una sola transacción. */
 export async function applyPlanRecord(
   record: PlanRecord,

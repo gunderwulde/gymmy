@@ -17,12 +17,13 @@ describe("aplicar plan en el store", () => {
     ]);
   });
 
-  it("guarda un plan reactivo, actualiza valores y permite elegir rutina", async () => {
+  it("guarda un plan reactivo, actualiza valores y ordena al final lo que hay que evitar", async () => {
     const result = parsePlan(
       JSON.stringify({
         gymmy: 1,
         routines: [{ name: "Empuje", days: ["lun"], exercises: ["pec-deck"] }],
         targets: { "pec-deck": { values: { peso: 45, repeticiones: 8 } } },
+        avoid: { "jalon-polea": "hombro" },
       }),
       loadCatalog(),
     );
@@ -34,9 +35,6 @@ describe("aplicar plan en el store", () => {
     expect(await database.exerciseValues.get("pec-deck")).toMatchObject({
       values: { peso: 45, repeticiones: 8 },
     });
-    await store.selectRoutine("empuje");
-    expect((await database.plans.get("current"))?.override?.routineId).toBe(
-      "empuje",
-    );
+    expect(store.sortedCatalog.at(-1)?.id).toBe("jalon-polea");
   });
 });

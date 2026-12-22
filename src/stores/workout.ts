@@ -1,6 +1,6 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
-import { latestEntry, loadCatalog, sortByLatestUsage } from "../catalog";
+import { latestEntry, loadCatalog, sortByLeastRecentUse } from "../catalog";
 import {
   addSetEntry,
   addTimeEntry,
@@ -9,17 +9,10 @@ import {
   loadPlanRecord,
   loadWorkoutData,
   saveCustomExercise,
-  savePlanRecord,
   saveExerciseValue,
   saveTimerSession,
 } from "../storage/database";
-import {
-  activeRoutineId,
-  localDayKey,
-  todayExerciseIds,
-  type Plan,
-  type PlanRecord,
-} from "../plan";
+import type { Plan, PlanRecord } from "../plan";
 import { elapsedMilliseconds, formatElapsedTime } from "../timer";
 import {
   exerciseVariables,
@@ -51,16 +44,11 @@ export const useWorkoutStore = defineStore("workout", () => {
   let ticker: ReturnType<typeof setInterval> | null = null;
 
   const sortedCatalog = computed(() =>
-    sortByLatestUsage(catalog.value, history.value),
-  );
-
-  const routineId = computed(() =>
-    planRecord.value ? activeRoutineId(planRecord.value, new Date()) : null,
-  );
-  const todayIds = computed(() =>
-    planRecord.value
-      ? todayExerciseIds(planRecord.value.plan, routineId.value)
-      : null,
+    sortByLeastRecentUse(
+      catalog.value,
+      history.value,
+      new Set(Object.keys(planRecord.value?.plan.avoid ?? {})),
+    ),
   );
 
   function announce(text: string, isError = false) {
@@ -370,7 +358,6 @@ export const useWorkoutStore = defineStore("workout", () => {
       id: "current",
       plan: plainCopy(plan),
       receivedAt: new Date().toISOString(),
-      override: null,
     };
     try {
       await applyPlanRecord(record, stored);
@@ -418,21 +405,6 @@ export const useWorkoutStore = defineStore("workout", () => {
     return true;
   }
 
-  /** Elige a mano la rutina de hoy (`null` = solo calentamiento). */
-  async function selectRoutine(id: string | null): Promise<void> {
-    if (!planRecord.value) return;
-    const record: PlanRecord = {
-      ...plainCopy(planRecord.value),
-      override: { day: localDayKey(new Date()), routineId: id },
-    };
-    planRecord.value = record;
-    try {
-      await savePlanRecord(record);
-    } catch (error) {
-      announce(`No se pudo guardar la rutina: ${errorMessage(error)}`, true);
-    }
-  }
-
   function timerElapsed(exerciseId: string): number {
     if (timer.value?.exerciseId === exerciseId) {
       return elapsedMilliseconds(timer.value, now.value || Date.now());
@@ -453,11 +425,8 @@ export const useWorkoutStore = defineStore("workout", () => {
     messageIsError,
     sortedCatalog,
     planRecord,
-    routineId,
-    todayIds,
     applyPlan,
     addCustomExercise,
-    selectRoutine,
     load,
     updateDraft,
     saveDraft,

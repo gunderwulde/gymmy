@@ -43,8 +43,6 @@ export interface PlanRecord {
   id: "current";
   plan: Plan;
   receivedAt: string;
-  /** Rutina elegida a mano para un día concreto (`YYYY-MM-DD`, local). */
-  override: { day: string; routineId: string | null } | null;
 }
 
 export type ParsedPlan =
@@ -58,11 +56,6 @@ export interface PlanChange {
 }
 
 const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
-
-export function localDayKey(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 function stripAccents(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -263,31 +256,6 @@ export function parsePlan(text: string, catalog: Exercise[]): ParsedPlan {
     },
     warnings,
   };
-}
-
-/** Rutina que toca en la fecha dada según los días de la semana del plan. */
-export function routineForDate(plan: Plan, date: Date): Routine | null {
-  const weekday = WEEKDAYS[date.getDay()];
-  return (
-    plan.routines.find((routine) => routine.days.includes(weekday)) ?? null
-  );
-}
-
-/** Id de la rutina de hoy: la elegida a mano hoy o, si no, la del calendario. */
-export function activeRoutineId(record: PlanRecord, date: Date): string | null {
-  if (record.override && record.override.day === localDayKey(date)) {
-    return record.override.routineId;
-  }
-  return routineForDate(record.plan, date)?.id ?? null;
-}
-
-/** Ejercicios de hoy (calentamiento + rutina activa). */
-export function todayExerciseIds(
-  plan: Plan,
-  routineId: string | null,
-): Set<string> {
-  const routine = plan.routines.find((item) => item.id === routineId);
-  return new Set([...plan.daily, ...(routine?.exercises ?? [])]);
 }
 
 /** Texto compacto del objetivo, p. ej. «42,5 kg × 10» o «20 min · Inclinación: 1». */

@@ -2,11 +2,11 @@ import { readFile, readdir } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import {
   doneOnDay,
+  doneOnDayAsOne,
   exerciseZone,
   latestEntry,
   loadCatalog,
-  sortByLatestUsage,
-  sortPendingFirst,
+  sortByLeastRecentUse,
   validateCatalog,
 } from "../src/catalog";
 import type { Exercise } from "../src/types";
@@ -80,7 +80,7 @@ describe("catálogo", () => {
     });
   });
 
-  it("selecciona la última entrada y ordena las actividades recientes primero", () => {
+  it("selecciona la última entrada y ordena primero lo que lleva más tiempo sin usarse", () => {
     const entries = [
       { exerciseId: "remo-sentado", date: "2026-01-01T10:00:00.000Z" },
       { exerciseId: "prensa-piernas", date: "2026-01-03T10:00:00.000Z" },
@@ -96,13 +96,13 @@ describe("catálogo", () => {
       "pec-deck",
     ].map((id) => catalog.find((exercise) => exercise.id === id) as Exercise);
     expect(
-      sortByLatestUsage(activities, entries).map((exercise) => exercise.id),
+      sortByLeastRecentUse(activities, entries).map((exercise) => exercise.id),
     ).toEqual([
-      "prensa-piernas",
-      "remo-sentado",
       "bicicleta-estatica",
       "cinta-correr",
       "pec-deck",
+      "remo-sentado",
+      "prensa-piernas",
     ]);
   });
 
@@ -120,15 +120,46 @@ describe("catálogo", () => {
     expect(doneOnDay(entries, "jalon-polea", day)).toBe(false);
   });
 
-  it("deja los pendientes primero y los hechos hoy al final, sin alterar el orden previo", () => {
-    const day = new Date(2026, 0, 2, 12);
+  it("trata el cardio como un solo ejercicio", () => {
+    const items = [
+      "bicicleta-estatica",
+      "cinta-correr",
+      "andar-calle",
+      "pec-deck",
+      "remo-sentado",
+    ].map((id) => catalog.find((exercise) => exercise.id === id) as Exercise);
+    const on = (day: number) => new Date(2026, 0, day, 10).toISOString();
+    const entries = [
+      { exerciseId: "bicicleta-estatica", date: on(1) },
+      { exerciseId: "pec-deck", date: on(2) },
+      { exerciseId: "remo-sentado", date: on(3) },
+      { exerciseId: "cinta-correr", date: on(4) },
+    ];
+    expect(
+      sortByLeastRecentUse(items, entries).map((exercise) => exercise.id),
+    ).toEqual([
+      "pec-deck",
+      "remo-sentado",
+      "andar-calle",
+      "bicicleta-estatica",
+      "cinta-correr",
+    ]);
+    const day = new Date(2026, 0, 4, 20);
+    const [, , walking, pecDeck] = items;
+    expect(doneOnDayAsOne(items, entries, walking, day)).toBe(true);
+    expect(doneOnDayAsOne(items, entries, pecDeck, day)).toBe(false);
+  });
+
+  it("manda al final los ejercicios a evitar, aunque nunca se hayan hecho", () => {
     const entries = [
       { exerciseId: "a", date: new Date(2026, 0, 2, 9).toISOString() },
       { exerciseId: "c", date: new Date(2026, 0, 1, 9).toISOString() },
     ];
     const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
     expect(
-      sortPendingFirst(items, entries, day).map((item) => item.id),
-    ).toEqual(["b", "c", "d", "a"]);
+      sortByLeastRecentUse(items, entries, new Set(["b"])).map(
+        (item) => item.id,
+      ),
+    ).toEqual(["d", "c", "a", "b"]);
   });
 });
