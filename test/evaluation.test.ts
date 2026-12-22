@@ -1,14 +1,15 @@
 import { createPinia, setActivePinia } from "pinia";
 import { describe, expect, it } from "vitest";
-import { askGroq, GROQ_URL } from "../src/ai/groqClient";
+import { askGroq, GROQ_URL, type GroqReply } from "../src/ai/groqClient";
+import { readToolCall } from "../src/aiTools";
 import { loadCatalog } from "../src/catalog";
 import {
   buildEvaluationMessages,
   lastSession,
-  parseEvaluation,
+  runEvaluation,
 } from "../src/evaluation";
-import { parsePlan } from "../src/plan";
-import { database } from "../src/storage/database";
+import { DEFAULT_INJURIES } from "../src/injuries";
+import { database, loadInjuries, saveInjuries } from "../src/storage/database";
 import { useWorkoutStore } from "../src/stores/workout";
 import type { HistoryEntry } from "../src/types";
 
@@ -19,47 +20,88 @@ const set = (exerciseId: string, day: number, peso: number): HistoryEntry => ({
   values: { peso, repeticiones: 10 },
   date: new Date(2026, 0, day, 10).toISOString(),
 });
-const reply = `Bien. Baja la prensa.
-
-\`\`\`gymmy-plan
-{"gymmy": 1, "targets": {"pec-deck": {"values": {"peso": 30}}}, "avoid": {"prensa-piernas": "trocánter"}}
-\`\`\``;
+const call = (name: string, args: object) => ({
+  id: name,
+  type: "function" as const,
+  function: { name, arguments: JSON.stringify(args) },
+});
 
 describe("evaluación con Groq", () => {
-  it("toma el último día entrenado y lo anterior como referencia", () => {
+  it("envía la sesión, las dolencias y el estado de cada ejercicio", () => {
     const session = lastSession(catalog, [
       set("pec-deck", 1, 20),
-      set("remo-sentado", 1, 25),
       set("pec-deck", 3, 25),
     ])!;
-    expect(session.day).toBe("2026-01-03");
-    expect(session.items.map((item) => item.exercise.id)).toEqual(["pec-deck"]);
     expect(session.items[0].previous?.values?.peso).toBe(20);
-    const [, user] = buildEvaluationMessages(session, {
-      hipPain: 4,
-      effort: 7,
-      bothered: ["pec-deck"],
-      comment: "",
-    });
-    expect(user.content).toContain("labrum");
+    const [, user] = buildEvaluationMessages(
+      session,
+      { pain: 4, effort: 7, bothered: [], comment: "activa la prensa" },
+      catalog,
+      { "prensa-piernas": "antes dolía" },
+      ["rodilla izquierda"],
+    );
+    expect(user.content).toContain("- rodilla izquierda");
     expect(user.content).toContain("4/10");
-    expect(user.content).toContain("id: pec-deck");
+    expect(user.content).toContain("desactivado (antes dolía)");
+    expect(user.content).toContain("activa la prensa");
     expect(lastSession(catalog, [])).toBeNull();
   });
 
-  it("separa el texto de los cambios, también si solo hay que evitar", () => {
-    const evaluation = parseEvaluation(reply, catalog);
-    expect(evaluation.text).toBe("Bien. Baja la prensa.");
-    expect(evaluation.adjustment?.avoid).toEqual({
-      "prensa-piernas": "trocánter",
-    });
-    expect(parseEvaluation("Todo bien.", catalog).adjustment).toBeNull();
-    const avoidOnly = '{"gymmy": 1, "avoid": {"pec-deck": "x"}}';
-    expect(parseEvaluation(avoidOnly, catalog).adjustment).not.toBeNull();
-    expect(parsePlan(avoidOnly, catalog).ok).toBe(false);
+  it("guarda las dolencias y respeta una lista vacía", async () => {
+    await database.open();
+    await database.settings.clear();
+    expect(await loadInjuries()).toEqual(DEFAULT_INJURIES);
+    await saveInjuries([]);
+    expect(await loadInjuries()).toEqual([]);
   });
 
-  it("fusiona los cambios sin perder el plan anterior ni tus valores", async () => {
+  it("rechaza llamadas no válidas", () => {
+    const off = new Set(["prensa-piernas"]);
+    const read = (name: string, args: object) =>
+      readToolCall(name, JSON.stringify(args), catalog, off);
+    expect(read("borrar_todo", { id: "pec-deck" })).toHaveProperty("error");
+    expect(read("activar_ejercicio", { id: "pec-deck" })).toHaveProperty(
+      "error",
+    );
+    expect(read("desactivar_ejercicio", { id: "nada" })).toHaveProperty(
+      "error",
+    );
+    expect(
+      read("cambiar_objetivo", { id: "pec-deck", valores: { peso: -1 } }),
+    ).toHaveProperty("error");
+  });
+
+  it("recoge propuestas en varias vueltas sin aplicarlas", async () => {
+    const replies: GroqReply[] = [
+      {
+        content: "",
+        toolCalls: [call("activar_ejercicio", { id: "prensa-piernas" })],
+      },
+      {
+        content: "",
+        toolCalls: [
+          call("cambiar_objetivo", {
+            id: "prensa-piernas",
+            valores: { peso: 40 },
+          }),
+        ],
+      },
+      { content: "Listo.", toolCalls: [] },
+    ];
+    const result = await runEvaluation(
+      [],
+      catalog,
+      { "prensa-piernas": "x" },
+      async () => replies.shift()!,
+    );
+    expect(result.text).toBe("Listo.");
+    expect(result.proposals.map((item) => item.type)).toEqual([
+      "enable",
+      "change",
+    ]);
+  });
+
+  it("aplica cada propuesta aceptada por separado", async () => {
     setActivePinia(createPinia());
     await database.open();
     await Promise.all([
@@ -68,39 +110,30 @@ describe("evaluación con Groq", () => {
       database.history.clear(),
     ]);
     const store = useWorkoutStore();
-    const plan = parsePlan(
-      JSON.stringify({
-        gymmy: 1,
-        routines: [{ name: "A", days: ["lun"], exercises: ["prensa-piernas"] }],
-        targets: {
-          "remo-sentado": { values: { peso: 30, repeticiones: 10 } },
-        },
-        avoid: { "curl-biceps": "codo" },
-      }),
-      catalog,
-    );
-    if (!plan.ok) throw new Error(plan.error);
-    await database.plans.put({
-      id: "current",
-      plan: plan.plan,
-      receivedAt: new Date().toISOString(),
-    });
     await store.load();
-    store.updateDraft("remo-sentado", "peso", "35");
-    await store.applyAdjustment(parseEvaluation(reply, catalog).adjustment!);
-    const saved = store.planRecord!.plan;
-    expect(saved.routines).toHaveLength(1);
-    expect(saved.routines[0].exercises).toEqual([]);
-    expect(Object.keys(saved.avoid!).sort()).toEqual([
-      "curl-biceps",
-      "prensa-piernas",
-    ]);
-    expect(saved.targets["remo-sentado"]).toBeDefined();
-    expect(store.values["remo-sentado"].peso).toBe("35");
+    await store.applyProposal({
+      type: "disable",
+      exerciseId: "curl-biceps",
+      reason: "codo",
+    });
+    await store.applyProposal({
+      type: "change",
+      exerciseId: "pec-deck",
+      reason: "",
+      target: { values: { peso: 30 } },
+    });
+    expect(store.planRecord?.plan.avoid).toEqual({ "curl-biceps": "codo" });
     expect(store.values["pec-deck"].peso).toBe("30");
+    await store.applyProposal({
+      type: "enable",
+      exerciseId: "curl-biceps",
+      reason: "",
+    });
+    expect(store.planRecord?.plan.avoid).toEqual({});
+    expect(store.planRecord?.plan.targets["pec-deck"]).toBeDefined();
   });
 
-  it("envía la clave solo en la cabecera y traduce los errores", async () => {
+  it("manda la clave solo en la cabecera y traduce errores", async () => {
     let sent: { url: string; init: RequestInit } | null = null;
     const ok = (async (url: string, init: RequestInit) => {
       sent = { url, init };
@@ -108,11 +141,16 @@ describe("evaluación con Groq", () => {
         JSON.stringify({ choices: [{ message: { content: " Vale " } }] }),
       );
     }) as unknown as typeof fetch;
-    await expect(askGroq("clave", [], ok)).resolves.toBe("Vale");
+    await expect(askGroq("clave", [], [], "auto", ok)).resolves.toEqual({
+      content: "Vale",
+      toolCalls: [],
+    });
     expect(sent!.url).toBe(GROQ_URL);
     expect(String(sent!.init.body)).not.toContain("clave");
     const limited = (async () =>
       new Response("", { status: 429 })) as unknown as typeof fetch;
-    await expect(askGroq("clave", [], limited)).rejects.toThrow(/límite/);
+    await expect(askGroq("clave", [], [], "auto", limited)).rejects.toThrow(
+      /límite/,
+    );
   });
 });

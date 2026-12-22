@@ -12,6 +12,7 @@ import {
   saveExerciseValue,
   saveTimerSession,
 } from "../storage/database";
+import type { Proposal } from "../aiTools";
 import { mergePlan, type Plan, type PlanRecord } from "../plan";
 import { elapsedMilliseconds, formatElapsedTime } from "../timer";
 import {
@@ -331,6 +332,22 @@ export const useWorkoutStore = defineStore("workout", () => {
     return savePlan(merged, changes.targets);
   }
 
+  /** Aplica una propuesta de la IA que el usuario ha aceptado. */
+  function applyProposal(proposal: Proposal): Promise<boolean> {
+    const { exerciseId, reason } = proposal;
+    const empty: Plan = { routines: [], targets: {}, daily: [], notes: "" };
+    if (proposal.type === "enable") {
+      const plan = plainCopy(planRecord.value?.plan ?? empty);
+      delete plan.avoid?.[exerciseId];
+      return savePlan(plan, {});
+    }
+    return applyAdjustment(
+      proposal.type === "disable"
+        ? { ...empty, avoid: { [exerciseId]: reason } }
+        : { ...empty, targets: { [exerciseId]: proposal.target } },
+    );
+  }
+
   async function savePlan(
     plan: Plan,
     valueTargets: Plan["targets"],
@@ -435,6 +452,7 @@ export const useWorkoutStore = defineStore("workout", () => {
     sortedCatalog,
     planRecord,
     applyAdjustment,
+    applyProposal,
     addCustomExercise,
     load,
     updateDraft,

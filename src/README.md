@@ -26,6 +26,7 @@ Código de la aplicación. Complementa al [README.md](../README.md) raíz; en ca
 - `stores/`: estado compartido con Pinia (`workout`).
 - `storage/`: capa Dexie / IndexedDB.
 - `ai/`: `GroqClient`, única salida de red.
-- `evaluation.ts`: datos que se envían y lectura de la respuesta; `useGroqEvaluation.ts` une clave y petición.
-- `injuries.ts`: lesiones del usuario.
+- `evaluation.ts`: datos que se envían y bucle de function calling; `useGroqEvaluation.ts` une clave, dolencias y petición.
+- `aiTools.ts`: funciones que puede llamar la IA y validación de sus propuestas.
+- `injuries.ts`: dolencias iniciales (después se editan en la app).
 - `catalog.ts`, `timer.ts`, `variables.ts`, `types.ts`: dominio testeable sin DOM.

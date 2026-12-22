@@ -1,27 +1,32 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { ref } from "vue";
+import InjuriesEditor from "./InjuriesEditor.vue";
 import { lastSession, type Evaluation, type Session } from "../../evaluation";
 import type { SessionAnswers } from "../../evaluation";
-import { planChanges, type Plan } from "../../plan";
+import { describeProposal, type Proposal } from "../../aiTools";
 import type { Exercise, HistoryEntry } from "../../types";
 
 const props = defineProps<{
   catalog: Exercise[];
   history: HistoryEntry[];
   values: Record<string, Record<string, string>>;
+  /** Ejercicios desactivados ahora mismo (id → motivo). */
+  disabled: Record<string, string>;
   hasKey: boolean;
+  injuries: string[];
+  accept: (proposal: Proposal) => Promise<boolean>;
   evaluate: (session: Session, answers: SessionAnswers) => Promise<Evaluation>;
 }>();
 const emit = defineEmits<{
   "save-key": [key: string];
   "clear-key": [];
-  apply: [adjustment: Plan];
+  "save-injuries": [injuries: string[]];
 }>();
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const session = ref<Session | null>(null);
 const key = ref("");
-const hipPain = ref(0);
+const pain = ref(0);
 const effort = ref(5);
 const bothered = ref<string[]>([]);
 const comment = ref("");
@@ -31,30 +36,41 @@ const result = ref<Evaluation | null>(null);
 /** Descarta la respuesta de una petición anterior si se reabre el diálogo. */
 let request = 0;
 
-const changes = computed(() =>
-  result.value?.adjustment
-    ? planChanges(result.value.adjustment, props.catalog, props.values)
-    : [],
-);
-const avoided = computed(() =>
-  Object.entries(result.value?.adjustment?.avoid ?? {}).map(([id, reason]) => ({
-    id,
-    name: props.catalog.find((item) => item.id === id)?.name ?? id,
-    reason,
-  })),
-);
+type Status = "pending" | "saving" | "accepted" | "rejected";
+const cards = ref<
+  Array<{
+    proposal: Proposal;
+    title: string;
+    detail: string;
+    status: Status;
+  }>
+>([]);
+
+/** Un objetivo de un ejercicio desactivado exige aceptar antes la activación. */
+function needsEnable(proposal: Proposal): boolean {
+  return proposal.type === "change" && proposal.exerciseId in props.disabled;
+}
+
+async function acceptCard(card: (typeof cards.value)[number]) {
+  if (card.status !== "pending") return;
+  card.status = "saving";
+  const saved = await props.accept(card.proposal);
+  card.status = saved ? "accepted" : "pending";
+  error.value = saved ? "" : "No se pudo aplicar el cambio.";
+}
 
 function open() {
   request += 1;
   session.value = lastSession(props.catalog, props.history);
   key.value = "";
-  hipPain.value = 0;
+  pain.value = 0;
   effort.value = 5;
   bothered.value = [];
   comment.value = "";
   loading.value = false;
   error.value = "";
   result.value = null;
+  cards.value = [];
   if (!dialog.value?.open) dialog.value?.showModal();
 }
 
@@ -71,12 +87,20 @@ async function submit() {
   error.value = "";
   try {
     const evaluation = await props.evaluate(session.value, {
-      hipPain: hipPain.value,
+      pain: pain.value,
       effort: effort.value,
       bothered: [...bothered.value],
       comment: comment.value,
     });
-    if (current === request) result.value = evaluation;
+    if (current === request) {
+      result.value = evaluation;
+      // Se describe ahora: el «antes» no debe cambiar al ir aceptando.
+      cards.value = evaluation.proposals.map((proposal) => ({
+        proposal,
+        ...describeProposal(proposal, props.catalog, props.values),
+        status: "pending" as const,
+      }));
+    }
   } catch (cause) {
     if (current === request) {
       error.value = cause instanceof Error ? cause.message : "Error.";
@@ -84,12 +108,6 @@ async function submit() {
   } finally {
     if (current === request) loading.value = false;
   }
-}
-
-function apply() {
-  if (!result.value?.adjustment) return;
-  emit("apply", result.value.adjustment);
-  dialog.value?.close();
 }
 
 defineExpose({ open });
@@ -115,6 +133,11 @@ defineExpose({ open });
         </button>
       </div>
 
+      <InjuriesEditor
+        :injuries="injuries"
+        @save="emit('save-injuries', $event)"
+      />
+
       <p v-if="!session" class="eval-hint">
         Todavía no hay ningún ejercicio registrado.
       </p>
@@ -122,7 +145,7 @@ defineExpose({ open });
       <form v-else-if="!hasKey" class="eval-form" @submit.prevent="saveKey">
         <p class="eval-hint">
           Crea una clave gratuita en console.groq.com (API Keys) y pégala aquí.
-          Se guarda solo en este dispositivo. Al evaluar, tus lesiones, la
+          Se guarda solo en este dispositivo. Al evaluar, tus dolencias, la
           sesión y tus respuestas se envían a Groq.
         </p>
         <label class="eval-field">
@@ -134,36 +157,43 @@ defineExpose({ open });
 
       <template v-else-if="result">
         <p class="eval-reply">{{ result.text }}</p>
-        <template v-if="result.adjustment">
-          <h3 class="eval-subtitle">Cambios propuestos</h3>
-          <ul class="eval-list">
-            <li v-for="change in changes" :key="change.exerciseId">
-              <strong>{{ change.name }}</strong>
-              <span>{{ change.before || "—" }}</span>
-              <span class="eval-after">→ {{ change.after }}</span>
-            </li>
-            <li v-for="item in avoided" :key="item.id" class="eval-avoid">
-              <strong>{{ item.name }}</strong>
-              <span>Evitar: {{ item.reason || "por tus lesiones" }}</span>
-            </li>
-          </ul>
-        </template>
-        <ul v-if="result.warnings.length" class="eval-hint">
-          <li v-for="warning in result.warnings" :key="warning">
-            {{ warning }}
+        <ul v-if="cards.length" class="eval-list">
+          <li v-for="(card, index) in cards" :key="index" class="eval-card">
+            <strong>{{ card.title }}</strong>
+            <span v-if="card.detail" class="eval-after">{{ card.detail }}</span>
+            <span v-if="card.proposal.reason" class="eval-hint">
+              {{ card.proposal.reason }}
+            </span>
+            <p v-if="card.status === 'accepted'" class="eval-after">Aplicado</p>
+            <p v-else-if="card.status === 'rejected'" class="eval-hint">
+              Rechazado
+            </p>
+            <div v-else class="eval-actions">
+              <button
+                class="eval-secondary"
+                type="button"
+                :disabled="card.status === 'saving'"
+                @click="card.status = 'rejected'"
+              >
+                Rechazar
+              </button>
+              <button
+                class="eval-primary"
+                type="button"
+                :disabled="
+                  card.status === 'saving' || needsEnable(card.proposal)
+                "
+                @click="acceptCard(card)"
+              >
+                {{ needsEnable(card.proposal) ? "Actívalo antes" : "Aceptar" }}
+              </button>
+            </div>
           </li>
         </ul>
+        <p v-if="error" class="eval-error" role="alert">{{ error }}</p>
         <div class="eval-actions">
           <button class="eval-secondary" type="button" @click="dialog?.close()">
-            {{ result.adjustment ? "No cambiar nada" : "Cerrar" }}
-          </button>
-          <button
-            v-if="result.adjustment"
-            class="eval-primary"
-            type="button"
-            @click="apply"
-          >
-            Aplicar cambios
+            Cerrar
           </button>
         </div>
       </template>
@@ -171,8 +201,8 @@ defineExpose({ open });
       <form v-else class="eval-form" @submit.prevent="submit">
         <p class="eval-hint">Sesión del {{ session.day }}.</p>
         <label class="eval-field">
-          Dolor en el trocánter: {{ hipPain }}/10
-          <input v-model.number="hipPain" type="range" min="0" max="10" />
+          Dolor o molestias: {{ pain }}/10
+          <input v-model.number="pain" type="range" min="0" max="10" />
         </label>
         <label class="eval-field">
           Esfuerzo: {{ effort }}/10
@@ -190,7 +220,7 @@ defineExpose({ open });
           </label>
         </fieldset>
         <label class="eval-field">
-          Comentario (opcional)
+          Comentario o petición (opcional)
           <textarea v-model="comment" rows="2" maxlength="500" />
         </label>
         <p v-if="error" class="eval-error" role="alert">{{ error }}</p>
@@ -336,6 +366,12 @@ defineExpose({ open });
 .eval-list li {
   display: grid;
   gap: 2px;
+}
+
+.eval-card {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 
 .eval-after {

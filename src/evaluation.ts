@@ -1,19 +1,16 @@
-import type { ChatMessage } from "./ai/groqClient";
-import { INJURIES } from "./injuries";
-import {
-  PLAN_FENCE,
-  PLAN_VERSION,
-  localDayKey,
-  parsePlan,
-  type Plan,
-} from "./plan";
+import type { ChatMessage, GroqReply } from "./ai/groqClient";
+import { readToolCall, type Proposal } from "./aiTools";
+import { localDayKey } from "./plan";
 import { formatElapsedTime } from "./timer";
 import type { Exercise, HistoryEntry } from "./types";
 import { exerciseVariables, formatVariableValues } from "./variables";
 
+/** Vueltas máximas de function calling (cuenta el límite gratuito). */
+const MAX_ROUNDS = 5;
+
 export interface SessionAnswers {
   /** 0 (nada) a 10 (máximo). */
-  hipPain: number;
+  pain: number;
   effort: number;
   /** Ids de los ejercicios que molestaron. */
   bothered: string[];
@@ -34,9 +31,7 @@ export interface Session {
 
 export interface Evaluation {
   text: string;
-  /** Cambios propuestos (solo objetivos y ejercicios a evitar), o `null`. */
-  adjustment: Plan | null;
-  warnings: string[];
+  proposals: Proposal[];
 }
 
 /** El último día entrenado (hoy, si ya hay algo registrado). */
@@ -81,72 +76,118 @@ function describe(exercise: Exercise, entry: HistoryEntry): string {
 export function buildEvaluationMessages(
   session: Session,
   answers: SessionAnswers,
-  avoid: Record<string, string> = {},
+  catalog: Exercise[],
+  disabled: Record<string, string> = {},
+  injuries: string[] = [],
 ): ChatMessage[] {
   const system = [
     "Eres un entrenador personal prudente. Responde en español.",
-    "Evalúa la sesión teniendo en cuenta las lesiones. Máximo 6 líneas cortas, sin introducciones.",
+    "Evalúa la sesión teniendo en cuenta las dolencias. Máximo 6 líneas cortas, sin introducciones.",
     "Si hay dolor fuerte o que empeora, recomienda consultar a un fisioterapeuta.",
-    `Solo si conviene cambiar algo, añade al final un bloque \`\`\`${PLAN_FENCE} con JSON:`,
-    `{"gymmy": ${PLAN_VERSION}, "targets": {"id": {"values": {"clave": número}, "minutes": número}}, "avoid": {"id": "motivo breve"}}`,
-    "`targets` es el objetivo del próximo día: usa solo los ids y claves dados; `minutes` solo en actividades temporizadas. `avoid` solo si un ejercicio debe dejar de hacerse.",
+    "Para cambiar algo usa las funciones: una llamada por ejercicio. El usuario aprueba o rechaza cada una; no des por hecho ningún cambio.",
+    "Atiende las peticiones del comentario. Si no conviene cambiar nada, no llames a ninguna función.",
   ].join("\n");
 
   const lines = [
-    "Lesiones:",
-    ...INJURIES.map((injury) => `- ${injury}`),
+    "Dolencias actuales:",
+    ...(injuries.length
+      ? injuries.map((injury) => `- ${injury}`)
+      : ["- ninguna"]),
+    "",
+    "Ejercicios disponibles (id: nombre; claves; estado):",
+    ...catalog.map((exercise) => {
+      const keys = exerciseVariables(exercise)
+        .map((variable) => variable.var)
+        .join(",");
+      const timed = exercise.tracking === "time" ? ",minutos" : "";
+      const state =
+        exercise.id in disabled
+          ? `desactivado (${disabled[exercise.id] || "sin motivo"})`
+          : "activo";
+      return `- ${exercise.id}: ${exercise.name}; ${keys}${timed}; ${state}`;
+    }),
     "",
     `Sesión del ${session.day}:`,
     ...session.items.map(({ exercise, entry, previous }) => {
-      const keys = exerciseVariables(exercise)
-        .map((variable) => variable.var)
-        .join(", ");
-      const timed = exercise.tracking === "time" ? ", temporizado" : "";
       const before = previous
         ? ` (vez anterior: ${describe(exercise, previous)})`
         : "";
-      return `- ${exercise.name} [id: ${exercise.id}; claves: ${keys || "ninguna"}${timed}]: ${describe(exercise, entry)}${before}`;
+      return `- ${exercise.id}: ${describe(exercise, entry)}${before}`;
     }),
     "",
     "Cómo ha ido:",
-    `- Dolor en el trocánter derecho: ${answers.hipPain}/10`,
+    `- Dolor o molestias: ${answers.pain}/10`,
     `- Esfuerzo: ${answers.effort}/10`,
-    `- Ejercicios que han molestado: ${
-      session.items
-        .filter(({ exercise }) => answers.bothered.includes(exercise.id))
-        .map(({ exercise }) => exercise.name)
-        .join(", ") || "ninguno"
-    }`,
+    `- Ejercicios que han molestado: ${answers.bothered.join(", ") || "ninguno"}`,
     `- Comentario: ${answers.comment.trim() || "sin comentarios"}`,
   ];
-  const avoided = Object.keys(avoid);
-  if (avoided.length) {
-    lines.push("", `Ya estoy evitando: ${avoided.join(", ")}.`);
-  }
   return [
     { role: "system", content: system },
     { role: "user", content: lines.join("\n") },
   ];
 }
 
-/** Separa el texto de la respuesta y los cambios propuestos. */
-export function parseEvaluation(
-  reply: string,
+/**
+ * Bucle de function calling: recoge las propuestas de la IA (sin aplicarlas)
+ * hasta que contesta con texto.
+ */
+export async function runEvaluation(
+  messages: ChatMessage[],
   catalog: Exercise[],
-  avoided: Record<string, string> = {},
-): Evaluation {
-  const fence = new RegExp(`\`\`\`(?:${PLAN_FENCE}|json)[\\s\\S]*?\`\`\``, "g");
-  const text = reply.replace(fence, "").trim();
-  const result = parsePlan(reply, catalog, { allowAvoidOnly: true });
-  if (!result.ok) return { text, adjustment: null, warnings: [] };
-  const targets = { ...result.plan.targets };
-  for (const id of Object.keys(avoided)) delete targets[id];
-  const adjustment: Plan = { ...result.plan, routines: [], targets };
-  const changes =
-    Object.keys(targets).length || Object.keys(adjustment.avoid ?? {}).length;
+  disabled: Record<string, string>,
+  ask: (
+    messages: ChatMessage[],
+    toolChoice: "auto" | "none",
+  ) => Promise<GroqReply>,
+): Promise<Evaluation> {
+  const proposals = new Map<string, Proposal>();
+  const off = new Set(Object.keys(disabled));
+  const chat = [...messages];
+  let text = "";
+  for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+    let reply: GroqReply;
+    try {
+      reply = await ask(chat, round === MAX_ROUNDS ? "none" : "auto");
+    } catch (error) {
+      // Si ya hay propuestas, no se pierden por un límite en la última vuelta.
+      if (proposals.size) break;
+      throw error;
+    }
+    text = reply.content || text;
+    if (!reply.toolCalls.length) break;
+    chat.push({
+      role: "assistant",
+      content: reply.content || null,
+      tool_calls: reply.toolCalls,
+    });
+    for (const call of reply.toolCalls) {
+      // Un objetivo para algo que se propone activar también es válido.
+      const enabling = [...proposals.values()]
+        .filter((item) => item.type === "enable")
+        .map((item) => item.exerciseId);
+      const proposal = readToolCall(
+        call.function.name,
+        call.function.arguments,
+        catalog,
+        off,
+      );
+      let result = "Anotado. Pendiente de que el usuario lo apruebe.";
+      if ("error" in proposal) {
+        result = proposal.error;
+      } else if (
+        proposal.type === "change" &&
+        off.has(proposal.exerciseId) &&
+        !enabling.includes(proposal.exerciseId)
+      ) {
+        result = "Está desactivado: actívalo antes.";
+      } else {
+        proposals.set(`${proposal.type}:${proposal.exerciseId}`, proposal);
+      }
+      chat.push({ role: "tool", tool_call_id: call.id, content: result });
+    }
+  }
   return {
-    text,
-    adjustment: changes ? adjustment : null,
-    warnings: result.warnings,
+    text: text || "Revisa las propuestas.",
+    proposals: [...proposals.values()],
   };
 }

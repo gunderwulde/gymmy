@@ -21,6 +21,7 @@ const evaluationDialog = ref<InstanceType<typeof EvaluationDialog> | null>(
 );
 const groq = useGroqEvaluation();
 const hasGroqKey = groq.hasKey;
+const injuries = groq.injuries;
 const { needRefresh, updateServiceWorker } = useRegisterSW();
 
 interface InstallPromptEvent extends Event {
@@ -59,6 +60,7 @@ async function installApp() {
 async function openEvaluation() {
   try {
     await groq.refreshKey();
+    await groq.refreshInjuries();
     evaluationDialog.value?.open();
   } catch (error) {
     store.announce(`No se pudo abrir: ${errorMessage(error)}`, true);
@@ -123,11 +125,14 @@ function errorMessage(error: unknown): string {
     :catalog="store.catalog"
     :history="store.history"
     :values="store.values"
+    :disabled="store.planRecord?.plan.avoid ?? {}"
     :has-key="hasGroqKey"
+    :injuries="injuries"
     :evaluate="evaluateSession"
+    :accept="store.applyProposal"
+    @save-injuries="changeKey(groq.saveInjuries($event))"
     @save-key="changeKey(groq.saveKey($event))"
     @clear-key="changeKey(groq.clearKey())"
-    @apply="store.applyAdjustment"
   />
 
   <UpdateBanner

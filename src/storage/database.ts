@@ -1,3 +1,4 @@
+import { DEFAULT_INJURIES } from "../injuries";
 import Dexie, { type Table } from "dexie";
 import type { PlanRecord } from "../plan";
 import type {
@@ -18,6 +19,10 @@ export interface BackupRecord {
   };
 }
 
+export function reactivateLegPress(record: Partial<PlanRecord>): void {
+  delete record.plan?.avoid?.["prensa-piernas"];
+}
+
 export class GymmyDatabase extends Dexie {
   exerciseValues!: Table<ExerciseValue, string>;
   history!: Table<HistoryEntry, number>;
@@ -25,7 +30,10 @@ export class GymmyDatabase extends Dexie {
   backups!: Table<BackupRecord, number>;
   plans!: Table<PlanRecord, string>;
   customExercises!: Table<Exercise, string>;
-  settings!: Table<{ id: "groq"; apiKey: string }, string>;
+  settings!: Table<
+    { id: "groq"; apiKey: string } | { id: "injuries"; injuries: string[] },
+    string
+  >;
 
   constructor(name = "gymmy") {
     super(name);
@@ -137,6 +145,20 @@ export class GymmyDatabase extends Dexie {
       customExercises: "&id",
       settings: "&id",
     });
+    // Una sola vez: la prensa vuelve a estar activa (el trocánter ya no molesta).
+    this.version(7)
+      .stores({
+        exerciseValues: "&exerciseId",
+        history: "++id, exerciseId, date",
+        sessions: "&id",
+        backups: "++id, createdAt",
+        plans: "&id",
+        customExercises: "&id",
+        settings: "&id",
+      })
+      .upgrade((transaction) =>
+        transaction.table("plans").toCollection().modify(reactivateLegPress),
+      );
   }
 }
 
@@ -337,7 +359,7 @@ export async function saveCustomExercise(exercise: Exercise): Promise<void> {
 
 export async function loadApiKey(): Promise<string> {
   const record = await database.settings.get("groq");
-  return typeof record?.apiKey === "string" ? record.apiKey : "";
+  return record?.id === "groq" ? record.apiKey : "";
 }
 
 export async function saveApiKey(apiKey: string): Promise<void> {
@@ -346,6 +368,16 @@ export async function saveApiKey(apiKey: string): Promise<void> {
 
 export async function deleteApiKey(): Promise<void> {
   await database.settings.delete("groq");
+}
+
+/** Sin nada guardado, las iniciales; una lista vacía se respeta. */
+export async function loadInjuries(): Promise<string[]> {
+  const record = await database.settings.get("injuries");
+  return record?.id === "injuries" ? record.injuries : [...DEFAULT_INJURIES];
+}
+
+export async function saveInjuries(injuries: string[]): Promise<void> {
+  await database.settings.put({ id: "injuries", injuries });
 }
 
 export async function loadPlanRecord(): Promise<PlanRecord | null> {

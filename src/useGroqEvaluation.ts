@@ -1,18 +1,31 @@
 import { ref } from "vue";
 import { askGroq } from "./ai/groqClient";
+import { TOOLS } from "./aiTools";
 import {
   buildEvaluationMessages,
-  parseEvaluation,
+  runEvaluation,
   type Evaluation,
   type Session,
   type SessionAnswers,
 } from "./evaluation";
-import { deleteApiKey, loadApiKey, saveApiKey } from "./storage/database";
+import {
+  deleteApiKey,
+  loadApiKey,
+  loadInjuries,
+  saveApiKey,
+  saveInjuries,
+} from "./storage/database";
 import type { Exercise } from "./types";
 
 /** Clave de Groq (solo en IndexedDB de este dispositivo) y petición. */
 export function useGroqEvaluation() {
   const hasKey = ref(false);
+
+  const injuries = ref<string[]>([]);
+
+  async function refreshInjuries() {
+    injuries.value = await loadInjuries();
+  }
 
   async function refreshKey() {
     hasKey.value = Boolean(await loadApiKey());
@@ -32,16 +45,32 @@ export function useGroqEvaluation() {
     session: Session,
     answers: SessionAnswers,
     catalog: Exercise[],
-    avoid: Record<string, string>,
+    disabled: Record<string, string>,
   ): Promise<Evaluation> {
     const key = await loadApiKey();
     if (!key) throw new Error("Falta la clave de Groq.");
-    const reply = await askGroq(
-      key,
-      buildEvaluationMessages(session, answers, avoid),
+    return runEvaluation(
+      buildEvaluationMessages(
+        session,
+        answers,
+        catalog,
+        disabled,
+        await loadInjuries(),
+      ),
+      catalog,
+      disabled,
+      (messages, toolChoice) => askGroq(key, messages, TOOLS, toolChoice),
     );
-    return parseEvaluation(reply, catalog, avoid);
   }
 
-  return { hasKey, refreshKey, saveKey, clearKey, evaluate };
+  return {
+    hasKey,
+    injuries,
+    refreshInjuries,
+    saveInjuries,
+    refreshKey,
+    saveKey,
+    clearKey,
+    evaluate,
+  };
 }

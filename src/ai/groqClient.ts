@@ -3,9 +3,25 @@ export const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 export const GROQ_MODEL = "openai/gpt-oss-120b";
 const TIMEOUT_MS = 45_000;
 
-export interface ChatMessage {
-  role: "system" | "user";
+export interface ToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+
+export type ChatMessage =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+export interface ToolDefinition {
+  type: "function";
+  function: { name: string; description: string; parameters: object };
+}
+
+export interface GroqReply {
   content: string;
+  toolCalls: ToolCall[];
 }
 
 function statusMessage(status: number): string {
@@ -21,8 +37,10 @@ function statusMessage(status: number): string {
 export async function askGroq(
   apiKey: string,
   messages: ChatMessage[],
+  tools: ToolDefinition[] = [],
+  toolChoice: "auto" | "none" = "auto",
   request: typeof fetch = fetch,
-): Promise<string> {
+): Promise<GroqReply> {
   let response: Response;
   try {
     response = await request(GROQ_URL, {
@@ -34,6 +52,7 @@ export async function askGroq(
       body: JSON.stringify({
         model: GROQ_MODEL,
         messages,
+        ...(tools.length ? { tools, tool_choice: toolChoice } : {}),
         max_completion_tokens: 2000,
         reasoning_effort: "low",
         include_reasoning: false,
@@ -45,11 +64,18 @@ export async function askGroq(
   }
   if (!response.ok) throw new Error(statusMessage(response.status));
   const data = (await response.json().catch(() => null)) as {
-    choices?: Array<{ message?: { content?: unknown } }>;
+    choices?: Array<{
+      message?: { content?: unknown; tool_calls?: ToolCall[] };
+    }>;
   } | null;
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== "string" || !content.trim()) {
+  const message = data?.choices?.[0]?.message;
+  const content =
+    typeof message?.content === "string" ? message.content.trim() : "";
+  const toolCalls = Array.isArray(message?.tool_calls)
+    ? message.tool_calls
+    : [];
+  if (!content && !toolCalls.length) {
     throw new Error("Groq no devolvió ninguna respuesta.");
   }
-  return content.trim();
+  return { content, toolCalls };
 }
