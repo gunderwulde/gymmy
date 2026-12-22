@@ -62,6 +62,19 @@ export function lastSession(
   return { day, items: [...items.values()] };
 }
 
+/** Una indicación por línea, sin viñetas ni marcas de markdown. */
+export function adviceLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^\s*(?:[-*•]|#+|\d+[.)])\s+/, "")
+        .replace(/\*\*|__|`/g, "")
+        .trim(),
+    )
+    .filter(Boolean);
+}
+
 function describe(exercise: Exercise, entry: HistoryEntry): string {
   const values = formatVariableValues(
     exerciseVariables(exercise),
@@ -82,9 +95,9 @@ export function buildEvaluationMessages(
 ): ChatMessage[] {
   const system = [
     "Eres un entrenador personal prudente. Responde en español.",
-    "Evalúa la sesión teniendo en cuenta las dolencias. Máximo 6 líneas cortas, sin introducciones.",
+    "Evalúa la sesión teniendo en cuenta las dolencias y di qué hacer: una indicación corta por línea, máximo 4, sin introducciones ni markdown.",
     "Si hay dolor fuerte o que empeora, recomienda consultar a un fisioterapeuta.",
-    "Para cambiar algo usa las funciones: una llamada por ejercicio. El usuario aprueba o rechaza cada una; no des por hecho ningún cambio.",
+    "Todo cambio de objetivo, desactivación o activación que recomiendes hazlo llamando a su función, no solo con texto: una llamada por ejercicio. El usuario aprueba o rechaza cada una; no des por hecho ningún cambio.",
     "Atiende las peticiones del comentario. Si no conviene cambiar nada, no llames a ninguna función.",
   ].join("\n");
 
@@ -187,7 +200,7 @@ export async function runEvaluation(
     }
   }
   return {
-    text: text || "Revisa las propuestas.",
+    text,
     proposals: [...proposals.values()],
   };
 }

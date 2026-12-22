@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import EvaluationToasts, { type Toast } from "./EvaluationToasts.vue";
 import InjuriesEditor from "./InjuriesEditor.vue";
-import { lastSession, type Evaluation, type Session } from "../../evaluation";
+import {
+  adviceLines,
+  lastSession,
+  type Evaluation,
+  type Session,
+} from "../../evaluation";
 import type { SessionAnswers } from "../../evaluation";
 import { describeProposal, type Proposal } from "../../aiTools";
 import type { Exercise, HistoryEntry } from "../../types";
@@ -32,32 +38,9 @@ const bothered = ref<string[]>([]);
 const comment = ref("");
 const loading = ref(false);
 const error = ref("");
-const result = ref<Evaluation | null>(null);
+const toasts = ref<Toast[]>([]);
 /** Descarta la respuesta de una petición anterior si se reabre el diálogo. */
 let request = 0;
-
-type Status = "pending" | "saving" | "accepted" | "rejected";
-const cards = ref<
-  Array<{
-    proposal: Proposal;
-    title: string;
-    detail: string;
-    status: Status;
-  }>
->([]);
-
-/** Un objetivo de un ejercicio desactivado exige aceptar antes la activación. */
-function needsEnable(proposal: Proposal): boolean {
-  return proposal.type === "change" && proposal.exerciseId in props.disabled;
-}
-
-async function acceptCard(card: (typeof cards.value)[number]) {
-  if (card.status !== "pending") return;
-  card.status = "saving";
-  const saved = await props.accept(card.proposal);
-  card.status = saved ? "accepted" : "pending";
-  error.value = saved ? "" : "No se pudo aplicar el cambio.";
-}
 
 function open() {
   request += 1;
@@ -69,8 +52,7 @@ function open() {
   comment.value = "";
   loading.value = false;
   error.value = "";
-  result.value = null;
-  cards.value = [];
+  toasts.value = [];
   if (!dialog.value?.open) dialog.value?.showModal();
 }
 
@@ -78,6 +60,20 @@ function saveKey() {
   if (!key.value.trim()) return;
   emit("save-key", key.value);
   key.value = "";
+}
+
+/** Primero las indicaciones y después cada cambio, para aprobarlo. */
+function showToasts({ text, proposals }: Evaluation) {
+  const list: Toast[] = [
+    ...adviceLines(text).map((title) => ({ title, detail: "" })),
+    // Se describe ahora: el «antes» no debe cambiar al ir aceptando.
+    ...proposals.map((proposal) => ({
+      proposal,
+      ...describeProposal(proposal, props.catalog, props.values),
+    })),
+  ];
+  toasts.value = list.length ? list : [{ title: "Sin cambios.", detail: "" }];
+  dialog.value?.close();
 }
 
 async function submit() {
@@ -93,13 +89,7 @@ async function submit() {
       comment: comment.value,
     });
     if (current === request) {
-      result.value = evaluation;
-      // Se describe ahora: el «antes» no debe cambiar al ir aceptando.
-      cards.value = evaluation.proposals.map((proposal) => ({
-        proposal,
-        ...describeProposal(proposal, props.catalog, props.values),
-        status: "pending" as const,
-      }));
+      showToasts(evaluation);
     }
   } catch (cause) {
     if (current === request) {
@@ -155,49 +145,6 @@ defineExpose({ open });
         <button class="eval-primary" type="submit">Guardar clave</button>
       </form>
 
-      <template v-else-if="result">
-        <p class="eval-reply">{{ result.text }}</p>
-        <ul v-if="cards.length" class="eval-list">
-          <li v-for="(card, index) in cards" :key="index" class="eval-card">
-            <strong>{{ card.title }}</strong>
-            <span v-if="card.detail" class="eval-after">{{ card.detail }}</span>
-            <span v-if="card.proposal.reason" class="eval-hint">
-              {{ card.proposal.reason }}
-            </span>
-            <p v-if="card.status === 'accepted'" class="eval-after">Aplicado</p>
-            <p v-else-if="card.status === 'rejected'" class="eval-hint">
-              Rechazado
-            </p>
-            <div v-else class="eval-actions">
-              <button
-                class="eval-secondary"
-                type="button"
-                :disabled="card.status === 'saving'"
-                @click="card.status = 'rejected'"
-              >
-                Rechazar
-              </button>
-              <button
-                class="eval-primary"
-                type="button"
-                :disabled="
-                  card.status === 'saving' || needsEnable(card.proposal)
-                "
-                @click="acceptCard(card)"
-              >
-                {{ needsEnable(card.proposal) ? "Actívalo antes" : "Aceptar" }}
-              </button>
-            </div>
-          </li>
-        </ul>
-        <p v-if="error" class="eval-error" role="alert">{{ error }}</p>
-        <div class="eval-actions">
-          <button class="eval-secondary" type="button" @click="dialog?.close()">
-            Cerrar
-          </button>
-        </div>
-      </template>
-
       <form v-else class="eval-form" @submit.prevent="submit">
         <p class="eval-hint">Sesión del {{ session.day }}.</p>
         <label class="eval-field">
@@ -232,6 +179,12 @@ defineExpose({ open });
         </button>
       </form>
     </dialog>
+    <EvaluationToasts
+      v-if="toasts.length"
+      :toasts="toasts"
+      :disabled="disabled"
+      :accept="accept"
+    />
   </Teleport>
 </template>
 
@@ -341,46 +294,6 @@ defineExpose({ open });
   margin: 0 0 4px;
   color: var(--muted);
   font-size: 13px;
-}
-
-.eval-reply {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.eval-subtitle {
-  font-size: 15px;
-}
-
-.eval-list {
-  margin: 0 0 12px;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-  list-style: none;
-  font-size: 13px;
-}
-
-.eval-list li {
-  display: grid;
-  gap: 2px;
-}
-
-.eval-card {
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-
-.eval-after {
-  color: var(--accent);
-}
-
-.eval-avoid span,
-.eval-error {
-  color: var(--danger);
 }
 
 .eval-error {

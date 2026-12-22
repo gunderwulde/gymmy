@@ -4,6 +4,7 @@ import { askGroq, GROQ_URL, type GroqReply } from "../src/ai/groqClient";
 import { readToolCall } from "../src/aiTools";
 import { loadCatalog } from "../src/catalog";
 import {
+  adviceLines,
   buildEvaluationMessages,
   lastSession,
   runEvaluation,
@@ -53,6 +54,13 @@ describe("evaluación con Groq", () => {
     expect(await loadInjuries()).toEqual(DEFAULT_INJURIES);
     await saveInjuries([]);
     expect(await loadInjuries()).toEqual([]);
+  });
+
+  it("separa las indicaciones, una por aviso", () => {
+    expect(adviceLines("- **Baja** el peso\n\n2. Estira.\n2,5 kg más")).toEqual(
+      ["Baja el peso", "Estira.", "2,5 kg más"],
+    );
+    expect(adviceLines("")).toEqual([]);
   });
 
   it("rechaza llamadas no válidas", () => {
